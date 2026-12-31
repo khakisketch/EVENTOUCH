@@ -77,6 +77,7 @@ button.row:disabled {
   font-weight: 600;
   line-height: 1.35;
   word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .meta {
@@ -98,6 +99,35 @@ button.row:disabled {
   font-weight: 600;
   word-break: keep-all;
 }
+
+/* 한 줄에 하나씩(소유자 2026-12-29): 홈의 네 칸과 프로그램 화면. 화면이 이 줄들뿐이라 크게 두고, 줄 사이는 얇은 선으로 나눈다. */
+.row[data-large] {
+  gap: var(--s4);
+  min-height: calc(var(--s8) + var(--s5));
+  padding-block: var(--s3);
+}
+
+.item + .item > .row[data-large] { border-top: 1px solid var(--line); }
+[data-attendee-mode="a2"] .item + .item > .row[data-large] { border-top: 0; }
+
+.row[data-large] .tile {
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--ink) 4%, var(--paper));
+  color: color-mix(in srgb, var(--ink) 80%, var(--paper));
+}
+
+.row[data-large] .tile svg {
+  width: 56%;
+  height: 56%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.row[data-large] .title { font-size: var(--text-lg); }
+.row[data-active] .meta { color: var(--ev-accent-ink, var(--brand-text)); font-weight: 600; }
 
 @media (prefers-reduced-motion: no-preference) {
   .row {

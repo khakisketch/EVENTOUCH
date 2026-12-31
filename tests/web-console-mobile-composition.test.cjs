@@ -13,7 +13,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 const webRequire = createRequire(path.join(__dirname, '../apps/web/package.json'));
-const ts = webRequire('typescript');
 const postcss = webRequire('postcss');
 
 const ROOT = path.join(__dirname, '..');
@@ -38,16 +37,6 @@ function cssDeclarations(css, selector, media = null) {
   return Object.fromEntries(matches[0].nodes.filter((node) => node.type === 'decl').map((node) => [node.prop, node.value]));
 }
 
-function findNodes(node, predicate, found = []) {
-  if (predicate(node)) found.push(node);
-  ts.forEachChild(node, (child) => { findNodes(child, predicate, found); });
-  return found;
-}
-
-function jsxAttribute(opening, name) {
-  return opening.attributes.properties.find((attribute) => ts.isJsxAttribute(attribute) && attribute.name.text === name);
-}
-
 test('shared toolbar has no first-child-is-search heuristic', () => {
   const css = read('app/console/console-ui/console-ui.module.css');
   assert.doesNotMatch(css, /\.toolbarFilters\s*>\s*:first-child/u);
@@ -66,8 +55,6 @@ test('shared toolbar actions share one baseline and stack full-width on phones',
   assert.doesNotMatch(css, /\.toolbarActions\s*>\s*:global\(\.button\)\s*\{[^}]*flex:\s*1\s+1\s+140px/su);
 });
 
-
-
 test('home keeps its heading contract while the count row only appears when narrowing', () => {
   const home = read('app/console/ConsoleHome.tsx');
   assert.match(home, /headingId="console-event-directory" title="행사 목록"/u);
@@ -84,11 +71,6 @@ test('home keeps its heading contract while the count row only appears when narr
   assert.doesNotMatch(home, /params\.(?:set|get)\("needsWork"|needsWork,|setNeedsWork|useState\(false\);\s*\n\s*const \[view/u);
   assert.match(home, /params\.delete\("needsWork"\)/u);
 });
-
-
-
-
-
 
 test('shared section header pairs title and action on one grid row', () => {
   const css = read('app/console/console-ui/console-ui.module.css');
@@ -108,11 +90,9 @@ test('shared page header aligns title and action while retaining metadata and mo
   assert.equal(cssDeclarations(css, '.pageIdentity h1')['font-size'], '30px');
   assert.equal(cssDeclarations(css, '.pageIdentity h1', '(max-width: 768px)')['font-size'], '26px');
   assert.equal(cssDeclarations(css, '.pageTitleRow').display, 'contents');
-  assert.equal(cssDeclarations(css, '.pageHeader')['grid-template-areas'], '"back back" "meta meta" "title actions" "desc desc" "switch switch" "badges badges"');
+  assert.equal(cssDeclarations(css, '.pageHeader')['grid-template-areas'], '"back back" "title actions" "desc desc" "switch switch" "badges badges"');
   assert.doesNotMatch(css, /\.pageContext|\.contextLink|"context"/u, 'no breadcrumb row or grid area');
-  assert.equal(cssDeclarations(css, '.pageSubline')['grid-area'], 'meta');
   assert.equal(cssDeclarations(css, '.pageBadges')['grid-area'], 'badges');
-  assert.equal(cssDeclarations(css, '.pageMeta')['overflow-wrap'], 'anywhere');
   assert.equal(cssDeclarations(css, '.pageBadges')['flex-wrap'], 'wrap');
   assert.equal(cssDeclarations(css, '.pageActions')['flex-wrap'], 'wrap');
   assert.match(css, /\.pageIdentity\s*\{[^}]*display:\s*contents/su);
@@ -122,9 +102,9 @@ test('shared page header aligns title and action while retaining metadata and mo
   assert.doesNotMatch(css, /\.pageActions\s*>\s*\*\s*\{[^}]*flex:\s*1\s+1\s+140px/su);
   // Phones (W10, 2026-12-02, replaces V3.3 V6): the page's one action sits on the title row's right; several buttons (and the entered
   // screens) keep their own row under the description, left-aligned.
-  assert.equal(cssDeclarations(css, '.pageHeader:not([data-actions="below"])', '(max-width: 768px)')['grid-template-areas'], '"back back" "meta meta" "title actions" "desc desc" "switch switch" "badges badges"');
+  assert.equal(cssDeclarations(css, '.pageHeader:not([data-actions="below"])', '(max-width: 768px)')['grid-template-areas'], '"back back" "title actions" "desc desc" "switch switch" "badges badges"');
   assert.equal(cssDeclarations(css, '.pageHeader:not([data-actions="below"]) .pageActions', '(max-width: 768px)')['justify-content'], 'flex-end');
-  assert.equal(cssDeclarations(css, '.pageHeader[data-actions="below"]', '(max-width: 768px)')['grid-template-areas'], '"back" "meta" "title" "desc" "actions" "switch" "badges"');
+  assert.equal(cssDeclarations(css, '.pageHeader[data-actions="below"]', '(max-width: 768px)')['grid-template-areas'], '"back" "title" "desc" "actions" "switch" "badges"');
   assert.equal(cssDeclarations(css, '.pageHeader[data-actions="below"] .pageActions', '(max-width: 768px)')['justify-content'], 'flex-start');
   assert.equal(cssDeclarations(css, '.pageHeader[data-actions="below"] .pageActions', '(max-width: 768px)')['min-height'], 'var(--control-min-size)');
   // The new title-row wrapper preserves the existing shared actions API.
@@ -162,24 +142,14 @@ test('shared section nav wraps to fully reachable rows on mobile', () => {
   assert.match(css, /\.sectionNavLink\[aria-current="location"\]\s*\{[^}]*color:\s*var\(--brand-text\)/su);
   assert.match(css, /\.sectionNavLink\[aria-current="location"\]\s*\{[^}]*border-bottom-color:\s*var\(--brand\)/su);
   const current = cssDeclarations(css, '.sectionNavLink[aria-current="location"]');
-  assert.equal(current['font-weight'], '650', 'current marker uses the shared medium emphasis, not an oversized 800 weight');
-  assert.ok(Number(current['font-weight']) > Number(cssDeclarations(css, '.sectionNavLink')['font-weight']), 'current state retains a non-color weight difference');
+  assert.equal(current['font-weight'], 'var(--fw-strong)', 'current marker uses the shared strong emphasis, not an oversized 800 weight');
+  assert.equal(cssDeclarations(css, '.sectionNavLink')['font-weight'], '400', 'current state retains a non-color weight difference');
   assert.match(css, /@media\s*\(max-width:\s*768px\)[\s\S]*?\.sectionNavLink\s*\{[^}]*text-align:\s*left/su);
   assert.match(css, /@media\s*\(max-width:\s*768px\)[\s\S]*?\.sectionNavLink\s*\{[^}]*width:\s*auto/su);
   assert.match(css, /\.sectionNavLink\s*\{[^}]*white-space:\s*normal/su);
-  // Visible index context: content/reports name their scope above the row
-  // (operations keeps its own move guide); SR naming stays on the nav's
-  // aria-label alone via aria-hidden, so nothing is announced twice.
-  const content = read('app/console/events/[id]/content/ContentWorkspace.tsx');
-  assert.doesNotMatch(content, /ConsoleSectionNav|navIndexLabel/u, 'content authoring left the jump nav for the body index beside an always-on phone');
-  // Reopened 2026-12-06 (owner: W73 공통 편집 목록): the content screens share one editing index, not ink tabs.
-  // v1.2 (2026-12-17): the EventPageSwitch bundle is gone; 공지사항·타임테이블·행사장 정보 are three menu rows on this one workspace.
-  assert.doesNotMatch(content, /EventPageSwitch|sectionNav=/u, 'no bundle switch above the editing index');
   const reports = read('app/console/events/[id]/reports/ReportsWorkspace.tsx');
   // Reopened 2026-12-01: the visible "보고서 작업" caption is gone; the mobile switch keeps its accessible name only.
   assert.doesNotMatch(reports, /<h[1-6][^>]*>[^<]*보고서 작업/u);
-  assert.match(reports, /aria-label="보고서 작업 화면"/u);
-  assert.match(reports, /label="결과 보고서 구역"/u);
   // Draws and the attendee page editor get the same quiet index signal in
   // their own scope words (no new buttons, no behavior change): the shared
   // ink/current-ink grammar already covers all consumers via CSS.
@@ -200,5 +170,4 @@ test('shared form actions and feedback survive long Korean labels', () => {
   const phoneRow = /\.formActionsButtons\s*>\s*:global\(\.button\),\s*\.formActionsButtons\s+:global\(\.astryx-button\)\s*\{[^}]*\}/su.exec(css)?.[0] ?? '';
   assert.match(phoneRow, /flex:\s*1\s+1\s+240px/u);
   assert.match(phoneRow, /word-break:\s*keep-all/u);
-  assert.match(css, /\.feedback\s*\{[^}]*word-break:\s*keep-all/su);
 });

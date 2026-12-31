@@ -55,7 +55,7 @@ async function main() {
     const start = startButton(page, '입장');
     await start.waitFor();
     assert.equal(await start.innerText(), '입장 받기 시작 · 카메라 켜기');
-    assert.equal(await page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' }).count(), 0, 'no warning box');
+    assert.equal(await page.getByRole('region', { name: '출입구 방향을 확인해 주세요' }).count(), 0, 'no warning box');
     assert.equal(await page.getByRole('button', { name: /업무 확인$/ }).count(), 0, 'no separate confirm button');
     assert.match(await page.locator('#staff-direction-start-hint').innerText(), /이 방향이 맞으면 눌러 주세요/);
     for (const width of [320, 390]) {

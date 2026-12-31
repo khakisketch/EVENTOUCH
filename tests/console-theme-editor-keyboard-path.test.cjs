@@ -26,19 +26,24 @@ function cssBlock(css, selector) {
 }
 
 // 2026-11-14 스튜디오 구성: 긴 폼 앞의 "저장 건너뛰기" 링크와 점프 탭을 없앴다.
-// 설정은 짧은 목록(레이아웃·배경·행 4개)이고 행을 누르면 같은 자리에서 하위 패널이
+// 설정은 짧은 목록(레이아웃·배경·행 5개)이고 행을 누르면 같은 자리에서 하위 패널이
 // 열리므로, 저장 영역은 항상 그 아래 한 화면 안에 있다. 키보드 경로는 목록 → 행 →
 // 하위 패널 → 크럼으로 돌아오기 → 저장 영역이다.
 test('settings are a short list whose rows open sub-panels in place, never a long form', () => {
   const panelAt = theme.indexOf('<div className={studio.panel} id="theme-edit" tabIndex={-1}>');
   assert.ok(panelAt >= 0, 'the edit region keeps its anchor');
   assert.doesNotMatch(theme, /ConsoleSectionNav|data-skip-to="theme-save-draft"|jumpToSaveActions|IntersectionObserver/u, 'no jump nav or skip link');
-  assert.match(theme, /const \[panel, setPanel\] = useState<null \| "banner" \| "text" \| "menus" \| "exposure">\(null\)/u);
-  for (const row of ['"banner", "배너"', '"text", "제목과 문구"', '"menus", "홈 메뉴"', '"exposure", "소개와 공개 범위"']) {
-    assert.ok(theme.includes(`studioRow(${row}`), `${row} is a settings row`);
+  // 2026-12-29: 화면은 언제나 목록에서 시작한다. 주소(?view=)로 반쪽만 열던 때에는, 탭을 없앤 뒤 레이아웃·배경으로 가는 길이 없었다.
+  assert.match(theme, /const \[panel, setPanel\] = useState<StudioPanel \| null>\(null\)/u, 'the page opens on the whole list');
+  assert.doesNotMatch(theme, /useSearchParams|\bview === "/u, 'no part of the page hides behind an address that nothing links to');
+  const listAt = theme.indexOf('{panel === null ? (');
+  const list = theme.slice(listAt, theme.indexOf('aria-labelledby="theme-panel-title"', listAt));
+  for (const part of ['<LayoutPicker', 'label="배경색"']) assert.ok(list.includes(part), `${part} sits in the list itself`);
+  for (const row of ['"banner", "배너"', '"text", "제목과 문구"', '"blocks", "홈에 표시할 내용"', '"menus", "홈 메뉴"', '"exposure", "소개와 공개 범위"']) {
+    assert.ok(list.includes(`studioRow(${row}`), `${row} is a settings row`);
   }
-  assert.match(theme, /<button type="button" className=\{studio\.crumb\} onClick=\{\(\) => setPanel\(null\)\}>/u, 'a crumb returns to the list');
-  assert.match(theme, /document\.getElementById\("theme-panel-title"\)\?\.focus\(\)/u, 'opening a panel moves focus to its heading');
+  assert.match(theme, /<button type="button" className=\{studio\.crumb\} onClick=\{\(\) => openPanel\(panelBack\)\}>/u, 'a crumb returns to where the panel was opened from');
+  assert.match(theme, /document\.getElementById\(next \? "theme-panel-title" : "theme-list-title"\)\?\.focus\(\)/u, 'opening a panel or going back moves focus to the heading of what is now shown');
 });
 
 // Reopened 2026-12-01 (option A, 게시 상태는 한 곳): save and publish moved from the card under the
@@ -51,14 +56,16 @@ test('save and publish live in the header; the region under the settings is a sl
   const headerAt = theme.indexOf('headerActions={');
   const headerEnd = theme.indexOf('feedback={', headerAt);
   const header = theme.slice(headerAt, headerEnd);
-  const saveAt = header.indexOf('초안 저장');
-  const reviewAt = header.indexOf('<AttendeeScreenReview');
-  assert.ok(saveAt >= 0 && reviewAt > saveAt, 'publish still follows save');
+  const saveAt = header.indexOf('id="theme-save-draft"');
+  const reviewAt = header.indexOf('id="theme-publish-review"');
+  const menuAt = header.indexOf('<RowMenu name="화면 꾸미기"');
+  assert.ok(saveAt >= 0 && reviewAt > saveAt && menuAt > reviewAt, 'save, then publish, then ⋯');
   // 2026-12-01 review fix: unsaved changes lift 초안 저장 to secondary (never orange), clean it stays a quiet disabled ghost.
   assert.match(header, /id="theme-save-draft" variant=\{dirty \? "secondary" : "ghost"\} type="button" onClick=\{\(\) => void saveDraft\(\)\} disabled=\{!canSave\}/u, 'save is secondary with unsaved changes and a quiet ghost, disabled, when nothing changed');
-  // Local work (unsaved changes or an upload) always passes `own`, so the button's disabled reason is never "nothing to publish".
-  assert.match(header, /<AttendeeScreenReview\s+primary\s+own=\{alreadyPublished && !dirty && !upload \? undefined : \{ onReview: requestPublishDraft, disabled: !canPublish/u, 'publish review is the one orange action');
-  assert.match(header, /<AttendeeScreenMenu\s+label="더 보기"\s+items=\{\[\.\.\.\(publicAvailable \? \[\{ key: "qr", label: "행사 안내 QR"[\s\S]*?\.\.\.revertItems\]\}/u, 'the 되돌리기 items and 행사 안내 QR sit in the one header 더 보기 menu');
+  assert.match(header, /id="theme-publish-review" type="button" variant="primary"[^>]*disabled=\{!canPublish\}/u, 'publish review is the one orange action');
+  assert.equal((header.match(/variant="primary"/gu) ?? []).length, 1);
+  // 가끔 쓰는 것은 ⋯ 안에 있다(owner 2026-12-28).
+  for (const label of ['행사 안내 링크와 QR', '게시된 디자인 불러오기', '기본 디자인으로 바꾸기', '저장 전 변경 취소']) assert.ok(header.includes(`label: "${label}"`), label);
   assert.match(themeCss, /\.saveAnchor:focus \{/u, 'the programmatic focus target shows its outline');
   assert.doesNotMatch(cssBlock(themeCss, '.saveAnchor'), /#[0-9a-fA-F]{3,8}/u, 'landing target styles use tokens only');
 });
@@ -68,7 +75,7 @@ test('editor controls remain discoverable and publication uses the reviewed comm
   for (const name of ['배너', '제목과 문구', '메뉴 표시와 순서', '소개와 공개 범위']) {
     assert.match(theme, new RegExp(`<legend className="sr-only">${name}</legend>`, 'u'), `${name} remains a fieldset legend`);
   }
-  for (const copy of ['되돌리기', '초안 저장', '게시하기']) {
+  for (const copy of ['초안 저장', '변경 사항 검토', '게시하기']) {
     assert.ok(theme.includes(copy), `existing copy survives: ${copy}`);
   }
   // The only editor commands are draft save and guarded reviewed publication.
@@ -86,9 +93,9 @@ test('editor controls remain discoverable and publication uses the reviewed comm
     '/api/events/${encodeURIComponent(eventId)}/commands',
   ]);
   assert.doesNotMatch(theme, /postCommand\(/u, 'no new command plumbing added');
-  // Page-scoped denial names its own grant; the generic denial stays for
-  // non-members.
-  assert.match(theme, /참가자 화면 쓰기 권한이 없습니다/u);
+  // A view-only account gets the same quiet line as on the other pages; the
+  // generic denial stays for non-members.
+  assert.match(theme, /이 계정은 볼 수만 있습니다\. 화면을 꾸미려면 담당 운영자에게 권한을 요청하세요/u);
   assert.match(theme, /이 행사의 참가자 화면을 관리할 권한이 없습니다/u);
 });
 

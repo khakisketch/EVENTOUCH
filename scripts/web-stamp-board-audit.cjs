@@ -75,7 +75,7 @@ async function main() {
     const H = await mk({ name: '아주 긴 이름의 체험 부스 이름이 정말 매우 길어서 줄바꿈이 필요합니다', status: 'OPEN', capacity: 0, limit: 1, ticketKind: 'NONE' });
     const J = await mk({ name: '횟수 많은 부스', status: 'OPEN', capacity: 0, limit: 99, ticketKind: 'NONE' });
     const T = await mk({ name: '이용권 받는 부스', status: 'OPEN', capacity: 0, limit: 1, ticketKind: 'INCREASE', ticketQty: 2 });
-    const G = await mk({ name: '가챠 부스', status: 'OPEN', capacity: 0, limit: 1, ticketKind: 'DECREASE', ticketQty: 1 });
+    const G = await mk({ name: '차감 부스', status: 'OPEN', capacity: 0, limit: 1, ticketKind: 'DECREASE', ticketQty: 1 });
     const visitsOf = async () => (await read()).visits.length;
 
     browser = await launchBrowser();
@@ -102,7 +102,7 @@ async function main() {
     const box = await qr.boundingBox();
     assert.ok(box.width >= 44 && box.height >= 44, 'QR button touch target');
     const slots = page.getByRole('list', { name: '부스 스탬프 보드' }).getByRole('listitem');
-    assert.equal(await slots.count(), 2 + 1 + 1 + 3 + 1 + 1 + 1 + 1, 'slots = sum of limits (a 99-stamp booth is one compact slot); gacha excluded');
+    assert.equal(await slots.count(), 2 + 1 + 1 + 3 + 1 + 1 + 1 + 1 + 1, 'slots = sum of limits, 차감 부스 included (a 99-stamp booth is one compact slot)');
     assert.ok(await page.getByText('획득 0 / 99').isVisible(), 'compact slot shows the count');
     assert.ok(await page.getByText('이용권 +2장 받기').isVisible(), 'ticket-giving booths are listed');
     const texts = await slots.allInnerTexts();
@@ -199,7 +199,7 @@ async function main() {
     assert.ok(pillHeights.length === 1 && pillHeights[0] < 60, `long name pill is clamped (${pillHeights})`);
     await noOverflow('final board');
     await shot('board-final');
-    assert.ok(await page.getByText('가챠 부스').first().isVisible());
+    assert.ok(await page.getByText('차감 부스').first().isVisible());
 
     // 7b. 운영시간: each booth shows the hours the operator saved (상시운영 without times). The two 「대기중」 states
     // (before the start / paused during operation) and a never-opened booth read apart by words; a console edit reaches

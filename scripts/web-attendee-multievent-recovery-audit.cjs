@@ -9,6 +9,7 @@ const jsQR = require('../apps/web/node_modules/jsqr');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
+const { fillApplication } = require('./audit-apply.cjs');
 
 async function decodedTicket(page) {
   const pixels = await page.getByRole('img', { name: /행사 입장 및 퇴장용 QR/ }).locator('svg').evaluate(async svg => {
@@ -66,9 +67,7 @@ async function main() {
     page.on('dialog', dialog => dialog.accept());
     const signup = async (tab, slug, name, phone) => {
       await tab.goto(`${fixture.baseUrl}/event/${slug}/register`);
-      await tab.locator('#field-name').fill(name);
-      await tab.locator('#field-phone').fill(phone);
-      if (await tab.locator('#consent').count()) await tab.locator('#consent').check();
+      await fillApplication(tab, { name: name, phone: phone });
       await tab.getByRole('button', { name: '신청하기', exact: true }).click();
       await tab.getByRole('img', { name: /님의 행사 입장 및 퇴장용 QR/ }).waitFor();
     };
@@ -110,8 +109,8 @@ async function main() {
     await transition.getByRole('img', { name: /기존 두 번째 행사 참가자님의/ }).waitFor();
     await transition.evaluate(blocked => { window.__fixtureStorageMode = blocked ? 'ticket-blocked' : 'available'; }, writesBlocked);
     await transition.getByRole('link', { name: '참가자 홈으로 돌아가기' }).click();
-    // 2026-12-16 (AG6): 홈에는 「행사 안내 보기」 버튼 대신 맨 아래 문의처 곁의 조용한 「행사 안내」 링크가 행사 안내로 간다.
-    await transition.getByRole('link', { name: '행사 안내', exact: true }).click();
+    // 2026-12-23 (owner 그림): 홈의 「행사 안내」 칸이 행사 안내로 간다.
+    await transition.getByRole('navigation', { name: '참가 메뉴' }).getByRole('link', { name: /^행사 안내/ }).click();
     // The guide renders the no-ticket state on the server and swaps to the ticket
     // state once the browser has checked this tab's storage; a click that lands
     // during that swap is lost. Wait for hydration before using the link.

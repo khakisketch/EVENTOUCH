@@ -67,7 +67,7 @@ function parseImportTime(raw) {
 function normalizeImportInput(input) {
   const deskId = clean(input.deskId, 120);
   const action = clean(input.action, 8).toUpperCase();
-  if (!deskId) throw failure(400, '등록할 데스크를 선택하세요.', 'deskId');
+  if (!deskId) throw failure(400, '등록할 출입구를 선택하세요.', 'deskId');
   if (!['IN', 'OUT'].includes(action)) throw failure(400, '입장 또는 퇴장을 선택하세요.', 'action');
   if (!Array.isArray(input.rows) || !input.rows.length) throw failure(400, '등록할 기록이 없습니다.', 'rows');
   if (input.rows.length > MAX_ROWS) {
@@ -101,8 +101,8 @@ function recordId(eventId, participantId, action, atIso, deskId) {
 
 function requireImportDesk(workspace, deskId) {
   const desk = list(workspace.desks).find((item) => item && String(item.id) === deskId);
-  if (!desk) throw failure(404, '데스크를 찾을 수 없습니다.', 'deskId');
-  if (deskIsDeleted(desk)) throw failure(409, '삭제된 데스크에는 기록을 등록할 수 없습니다.', 'deskId', 'DESK_DELETED');
+  if (!desk) throw failure(404, '출입구를 찾을 수 없습니다.', 'deskId');
+  if (deskIsDeleted(desk)) throw failure(409, '지운 출입구에는 기록을 등록할 수 없습니다.', 'deskId', 'DESK_DELETED');
   return desk;
 }
 

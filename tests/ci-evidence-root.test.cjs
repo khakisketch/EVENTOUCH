@@ -132,8 +132,11 @@ const EXPECTED_GATES = [
   'npm run web:venue-visibility:audit',
   'npm run web:staff-direction-review:audit',
   'npm run web:staff-already-in:audit',
+  'npm run web:live-sync:audit',
   'npm run web:message-charset:audit',
   'npm run web:notice-image:audit',
+  'npm run web:report-recovery:audit',
+  'npm run web:home-menus:audit',
   'npm run audit:usability',
 ];
 

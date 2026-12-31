@@ -1,0 +1,39 @@
+/* 입장·퇴장 고객을 TV에 띄우기 전에 보여 주는 견본. 실제 TV의 입장 확인 화면과 같은 순서다: 체크 표시, 인사말, 소속. */
+.sample {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 2cqw;
+  margin: 0;
+  padding: 8cqw;
+  color: var(--paper);
+  word-break: keep-all;
+}
+
+.sample i {
+  display: grid;
+  place-items: center;
+  inline-size: 12cqw;
+  block-size: 12cqw;
+  border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+  border-radius: 2cqw;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.sample i svg {
+  inline-size: 7cqw;
+  block-size: 7cqw;
+}
+
+.sample b {
+  font-size: 8cqw;
+  font-weight: var(--fw-heavy);
+  line-height: 1.2;
+}
+
+.sample span {
+  font-size: 4.4cqw;
+  font-weight: var(--fw-strong);
+}

@@ -7,7 +7,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
-const { openProgram } = require('./ui-journey-helpers.cjs');
+const { openProgram, pickPhoto } = require('./ui-journey-helpers.cjs');
 const { floorplanPng } = require('../tests/helpers/floorplan-image.cjs');
 const before = process.argv.includes('--before');
 let phase = 'setup';
@@ -117,12 +117,12 @@ async function main() {
     assert.equal((await read()).posts.filter((entry) => entry.body === '합성 게시글 내용').length, 1);
 
     phase = 'upload identity and later rejection';
-    const photo = await openProgram(page, '합성 사진 프로그램');
-    const input = photo.locator('input[type=file]');
-    await input.setInputFiles({ name: 'synthetic-photo.png', mimeType: 'image/png', buffer: floorplanPng() });
-    await photo.getByLabel('사진 설명').fill('합성 사진 설명');
-    await photo.getByRole('button', { name: '사진 공유' }).click();
+    await openProgram(page, '합성 사진 프로그램');
+    const ask = await pickPhoto(page, '합성 사진 프로그램', { name: 'synthetic-photo.png', mimeType: 'image/png', buffer: floorplanPng() });
+    await ask.getByLabel('사진 설명').fill('합성 사진 설명');
+    await ask.getByRole('button', { name: '올리기', exact: true }).click();
     await recovery.waitFor();
+    await ask.waitFor({ state: 'hidden' });
     assert.equal((commands.get('photo.submit') || []).length, 0, 'invalid upload metadata never records the photo');
     await recovery.getByRole('button', { name: '원래 요청 다시 보내기' }).click();
     await recovery.waitFor();

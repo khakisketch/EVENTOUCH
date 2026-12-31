@@ -8,7 +8,6 @@ export type MapPercentResult = { ok: true; value: number } | { ok: false; messag
 const AXIS_NAME: Record<MapAxis, string> = { x: "가로", y: "세로" };
 const NUMBER = /^-?\d+(?:\.\d+)?$/;
 // Without a final consonant when the digit is read aloud (2 이, 4 사, 5 오, 9 구).
-const OPEN_DIGITS = new Set(["2", "4", "5", "9"]);
 
 export function axisName(axis: MapAxis): string {
   return AXIS_NAME[axis];
@@ -28,24 +27,6 @@ export function parseMapPercent(raw: string, axis: MapAxis): MapPercentResult {
 /** A stored 0..1 fraction as the whole percent shown to people. */
 export function percentText(fraction: number): number {
   return Math.round(Math.min(1, Math.max(0, fraction)) * 100);
-}
-
-/** "가로 22% · 세로 34%" for lists. */
-export function positionText(point: { x: number; y: number }): string {
-  return `가로 ${percentText(point.x)}% · 세로 ${percentText(point.y)}%`;
-}
-
-function eulAfter(name: string): "을" | "를" {
-  const last = name.trim().slice(-1);
-  if (/\d/.test(last)) return OPEN_DIGITS.has(last) ? "를" : "을";
-  const code = last.charCodeAt(0);
-  if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 === 0 ? "를" : "을";
-  return "를";
-}
-
-/** The status line announced once a position is accepted. */
-export function placementMessage(boothName: string, point: { x: number; y: number }): string {
-  return `${boothName}${eulAfter(boothName)} 가로 ${percentText(point.x)}%, 세로 ${percentText(point.y)}%에 지정했습니다`;
 }
 
 /** Text twin of the map picture: where every booth sits, for assistive technology. */

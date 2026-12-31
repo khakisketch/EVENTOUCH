@@ -264,7 +264,7 @@ async function verifyOwnedNextRendersFixture(owned, fixture, { timeoutMs = 20000
         + 'the owned Next server is not bound to the isolated API',
       );
     }
-    if (!body.includes('registration-form')) {
+    if (!body.includes('data-ask=')) {
       const hint = body.includes('신청할 수 없는 행사입니다')
         ? 'the register page rendered not-found (SSR is not reading the isolated fixture)'
         : 'the register page did not render its form (possible error boundary)';
@@ -282,7 +282,13 @@ function commandBody(command, payload) {
   return { commandId: `audit-${crypto.randomUUID()}`, command, payload };
 }
 
-async function seedAuditFixture(harness, helpers, { suffix = crypto.randomUUID().replace(/-/g, '') } = {}) {
+/** A Korean calendar day counted from today. The event home speaks differently before and after the day of the event,
+ *  so a check that reads it asks for an event ahead of today instead of the fixed day below, which passes. */
+function dayFromToday(days) {
+  return new Date(Date.now() + 9 * 3600000 + days * 86400000).toISOString().slice(0, 10);
+}
+
+async function seedAuditFixture(harness, helpers, { suffix = crypto.randomUUID().replace(/-/g, ''), eventDate = '2027-01-16' } = {}) {
   const { insertAccount, insertEvent, insertMembership, insertAssignment, sessionCookie, requestJson, emptyWorkspace, hashPassword, LEGACY_ORG } = helpers;
   const eventId = `audit-event-${suffix}`.toLowerCase();
   const slug = eventId;
@@ -306,7 +312,7 @@ async function seedAuditFixture(harness, helpers, { suffix = crypto.randomUUID()
     slug,
     payload: {
       id: eventId, slug, name: '감사 검증 행사', stage: 'LIVE',
-      date: '2027-01-16', start: '09:00', end: '17:00', capacity: 200,
+      date: eventDate, start: '09:00', end: '17:00', capacity: 200,
       features: ['draw', 'poll', 'reward', 'screen', 'venue'],
     },
     workspace: emptyWorkspace(),
@@ -345,7 +351,7 @@ async function seedAuditFixture(harness, helpers, { suffix = crypto.randomUUID()
 // Boots harness + seed + owned Next + gateway. Close with fixture.close(),
 // which unwinds gateway -> owned Next -> harness and only those three.
 // fixture.gateway / fixture.harness stay exposed for compatibility.
-async function startAuditFixture({ webBase, loseFirstResponseFor = null, nextTimeoutMs = 90000, fixtureSolapiHost = null, fixtureSolapiKakao = false } = {}) {
+async function startAuditFixture({ webBase, loseFirstResponseFor = null, nextTimeoutMs = 90000, fixtureSolapiHost = null, fixtureSolapiKakao = false, eventDate } = {}) {
   const requestedWebBase = webBase !== undefined ? String(webBase).replace(/\/+$/, '') : null;
   if (requestedWebBase || WEB_BASE_EXPLICIT) {
     process.stderr.write(
@@ -364,7 +370,7 @@ async function startAuditFixture({ webBase, loseFirstResponseFor = null, nextTim
   let owned = null;
   let gateway = null;
   try {
-    const fixture = await seedAuditFixture(harness, helpers);
+    const fixture = await seedAuditFixture(harness, helpers, { eventDate });
     owned = await startOwnedNext({ apiBase: harness.baseUrl, timeoutMs: nextTimeoutMs });
     await verifyOwnedNextRendersFixture(owned, fixture);
     gateway = await helpers.startWebApiGateway({ apiBase: harness.baseUrl, webBase: owned.baseUrl, loseFirstResponseFor });
@@ -418,7 +424,7 @@ function routeReadiness(name) {
       return { expect: ['nav[aria-label="참가 메뉴"]'], forbidText: ['행사를 불러올 수 없습니다'] };
     case 'register':
       return {
-        expect: ['form.registration-form', '#field-name', 'form.registration-form button[type="submit"]'],
+        expect: ['form[data-ask]', '#field-name', 'form[data-ask] button[type="submit"]'],
         forbidText: ['신청할 수 없는 행사입니다', '현재 신청을 받지 않습니다.'],
       };
     case 'screen':
@@ -427,7 +433,7 @@ function routeReadiness(name) {
       return { expect: ['#staff-desk'], forbidText: ['이 행사에 대한 업무 배정이 없습니다'] };
     case 'console-participants':
       return {
-        expect: ['input[aria-labelledby="roster-search-label"]'],
+        expect: ['#roster-search', '#participants-list-heading'],
         forbidText: ['참가자 목록을 불러오지 못했습니다.'],
       };
     default:
@@ -508,6 +514,7 @@ module.exports = {
   assertNextBuild,
   startOwnedNext,
   verifyOwnedNextRendersFixture,
+  dayFromToday,
   seedAuditFixture,
   startAuditFixture,
   auditRoutes,

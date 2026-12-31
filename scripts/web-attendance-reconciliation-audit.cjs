@@ -5,7 +5,9 @@ const path = require('node:path');
 const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { answerLeave } = require('./ui-journey-helpers.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -31,7 +33,7 @@ async function main() {
       await scoped.addCookies([{ name: cookie[0], value: cookie.slice(1).join('='), url: f.baseUrl }]);
       const tab = await scoped.newPage();
       await tab.goto(`${f.baseUrl}/console/events/${f.eventId}/participants?attendance=REVIEW`);
-      await tab.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
+      await personButton(tab, person.name).click();
       const button = tab.getByRole('dialog', { name: person.name }).getByRole('button', { name: '출입 상태 확인', exact: true });
       assert.equal(await button.count(), scope === 'onsite' ? 1 : 0);
       await scoped.close();
@@ -41,8 +43,8 @@ async function main() {
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}`);
-    await page.getByRole('link', { name: '출입 기록 확인 필요 1명' }).click();
-    await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
+    await page.locator('[data-task="unclear"]').getByRole('link').click();
+    await personButton(page, person.name).click();
     const inspector = page.getByRole('dialog', { name: person.name });
     await inspector.getByRole('button', { name: '출입 상태 확인', exact: true }).click();
     const review = page.getByRole('dialog', { name: '출입 상태 확인 및 복구' });
@@ -67,8 +69,13 @@ async function main() {
       assert.ok(checkedBox && stickyAction && checkedBox.y + checkedBox.height <= stickyAction.y, 'the confirmation remains usable above the sticky action');
       if (width === 320) await page.screenshot({ path: path.join(out, 'review-confirmation-320.png'), fullPage: true });
       if (width === 320) {
-        await checkbox.focus(); await page.keyboard.press('Tab');
-        assert.equal(await review.getByRole('button', { name: '닫기', exact: true }).evaluate(button => button === document.activeElement), true, 'keyboard focus stays inside the dialog');
+        await checkbox.focus();
+        const visited = [];
+        for (let turn = 0; turn < 8; turn += 1) {
+          await page.keyboard.press('Tab');
+          visited.push(await review.evaluate(dialog => dialog.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent.trim() : null));
+        }
+        assert.ok(visited.every(name => name !== null) && visited.includes('닫기'), `keyboard focus stays inside the dialog and reaches its close button: ${JSON.stringify(visited)}`);
       }
       await checkbox.uncheck();
     }
@@ -76,8 +83,7 @@ async function main() {
     await review.getByLabel('확인 사유').fill('현장 책임자가 실제 위치를 확인');
     await checkbox.focus(); await page.keyboard.press('Space'); assert.equal(await checkbox.isChecked(), true);
     await review.getByRole('button', { name: '닫기', exact: true }).click();
-    await review.getByText('작성한 출입 확인 사유가 사라집니다.').waitFor();
-    await review.getByRole('button', { name: '계속 작업', exact: true }).click();
+    await answerLeave(page, '계속하기');
     const changed = await read(); changed.participants[0].company = '변경된 합성 소속'; await write(changed);
     await save.click();
     await review.getByText(/참가자 또는 출입 기록이 바뀌었거나 확인할 수 없습니다/).waitFor();
@@ -107,13 +113,13 @@ async function main() {
     assert.equal(result.checks.filter(item => item.participantId === person.id).length, 1);
     assert.equal(result.audit.filter(item => item.type === 'check.reconcile' && item.reconciliation?.participantId === person.id).length, 1);
     assert.equal(await page.evaluate(id => Object.keys(localStorage).some(key => key.endsWith(id)), requests[0]), false);
-    await page.getByText(`${person.name}님의 출입 상태를 복구했습니다. 최신 명단을 확인하세요.`).waitFor();
+    await page.getByText(`${person.name}님의 출입 상태를 바로잡았습니다.`).waitFor();
     assert.equal(await page.getByRole('dialog', { name: person.name }).count(), 0, 'the updated list and confirmation are visible');
     await page.waitForFunction(() => document.activeElement?.id === 'roster-search');
-    await page.getByRole('heading', { name: '확인이 필요한 출입 기록이 없습니다.' }).waitFor();
+    await page.getByText('확인할 출입 기록이 없습니다', { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, 'completed-list-1280.png'), fullPage: true });
-    await page.getByRole('button', { name: '전체 참가자 보기', exact: true }).click();
-    await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).waitFor();
+    await page.getByRole('button', { name: '전체 보기', exact: true }).click();
+    await personButton(page, person.name).waitFor();
     await page.waitForFunction(() => document.activeElement?.id === 'roster-search');
     assert.equal(new URL(page.url()).searchParams.has('attendance'), false);
     const activity = await context.newPage();
@@ -135,7 +141,7 @@ async function main() {
     assert.equal((await command('check.scan', { deskId: outDesk.json.desk.id, ticket: second.ticket, expectedAction: 'OUT' })).status, 200);
     const uncertainOut = await read(); uncertainOut.participants[1].inside = null; uncertainOut.participants[1].everIn = false; await write(uncertainOut);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants?attendance=REVIEW`);
-    await page.getByRole('button', { name: `${second.name} 참가자 상세`, exact: true }).click();
+    await personButton(page, second.name).click();
     await page.getByRole('dialog', { name: second.name }).getByRole('button', { name: '출입 상태 확인', exact: true }).click();
     const outReview = page.getByRole('dialog', { name: '출입 상태 확인 및 복구' });
     await outReview.getByText('복구 후', { exact: true }).waitFor();
@@ -162,7 +168,7 @@ async function main() {
     // No reliable latest record is never converted into a guess.
     const noEvidence = afterOut.participants[2]; noEvidence.inside = null; await write(afterOut);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants?attendance=REVIEW`);
-    await page.getByRole('button', { name: `${noEvidence.name} 참가자 상세`, exact: true }).click();
+    await personButton(page, noEvidence.name).click();
     await page.getByRole('dialog', { name: noEvidence.name }).getByRole('button', { name: '출입 상태 확인', exact: true }).click();
     const noReview = page.getByRole('dialog', { name: '출입 상태 확인 및 복구' });
     await noReview.getByText(/복구에 필요한 참가자 정보 또는 출입·작업 기록을 확인할 수 없습니다/).waitFor();

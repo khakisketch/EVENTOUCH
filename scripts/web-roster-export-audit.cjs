@@ -6,6 +6,8 @@ const path = require('node:path');
 const XLSX = require('../apps/web/node_modules/xlsx');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { rosterMenu } = require('./roster-filter-helpers.cjs');
+const { settleAnimations } = require('./ui-journey-helpers.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 let stage = 'setup';
 async function main() {
@@ -38,16 +40,15 @@ async function main() {
     const page = await context.newPage();
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants`, { waitUntil: 'networkidle' });
     await page.locator('#roster-search').fill('엑셀 검증');
-    const sort = page.getByRole('button', { name: /참가자.*이름순 정렬/ });
+    const sort = page.getByRole('button', { name: /참가자.*이름순으로 늘어놓기/ });
     await sort.click();
     await sort.click(); // descending
     const tableNames = await page.locator('table tbody tr').allTextContents();
     assert.match(tableNames[0], /엑셀 검증 B/);
-    await page.locator('summary[aria-label="새로고침·내보내기·가져오기"]').click();
     await page.screenshot({ path: path.join(out, 'roster-export-menu-1280.png'), fullPage: true });
     stage = 'XLSX';
     const xlsxDownload = page.waitForEvent('download');
-    await page.getByRole('button', { name: /엑셀 내보내기 · 검색·필터 결과 2명/ }).click();
+    await rosterMenu(page, '엑셀 내보내기 · 2명');
     const xlsx = await xlsxDownload;
     assert.match(xlsx.suggestedFilename(), /^감사 검증 행사_참가자명단_\d{8}\.xlsx$/); // Reopened 2026-11-24: 파일명이 {행사명}_참가자명단_{YYYYMMDD}로 바뀜
     const book = XLSX.read(fs.readFileSync(await xlsx.path()), { type: 'buffer' });
@@ -72,7 +73,7 @@ async function main() {
     assert.equal(data[1][data[0].indexOf('추가 동의')], '아니요');
     stage = 'CSV';
     const csvDownload = page.waitForEvent('download');
-    await page.getByRole('button', { name: /CSV 내보내기 · 검색·필터 결과 2명/ }).click();
+    await rosterMenu(page, 'CSV 내보내기 · 2명');
     const csv = await csvDownload;
     assert.match(csv.suggestedFilename(), /^감사 검증 행사_참가자명단_\d{8}\.csv$/); // Reopened 2026-11-24: 파일명이 {행사명}_참가자명단_{YYYYMMDD}로 바뀜
     const csvText = fs.readFileSync(await csv.path(), 'utf8');
@@ -82,10 +83,12 @@ async function main() {
     assert.match(csvText, /000123/);
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
+      await page.getByRole('button', { name: '명단 더 보기', exact: true }).click();
+      await settleAnimations(page);
       await page.screenshot({ path: path.join(out, `roster-export-menu-${width}.png`), fullPage: true });
       const geometry = await page.evaluate(() => ({
         overflow: document.documentElement.scrollWidth > innerWidth + 1,
-        buttons: [...document.querySelectorAll('details[open] button')].map(button => {
+        buttons: [...document.querySelectorAll('[role="menuitem"]')].filter(button => /(엑셀|CSV) 내보내기/.test(button.getAttribute('aria-label') || button.textContent)).map(button => {
           const rect = button.getBoundingClientRect();
           return { x: rect.x, right: rect.right, width: rect.width, height: rect.height };
         }),
@@ -97,6 +100,7 @@ async function main() {
         assert.ok(button.x >= 0 && button.right <= width && button.width >= 44 && button.height >= 44,
           `export action remains visible and usable at ${width}px`);
       }
+      await page.keyboard.press('Escape');
     }
     await context.close();
     process.stdout.write('Roster XLSX/CSV: filtered and sorted rows, published fields, text IDs and formula safety passed\n');

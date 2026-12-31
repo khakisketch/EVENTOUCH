@@ -47,9 +47,9 @@ test('the list shows kind and count, never desk or booth names', () => {
   assert.match(hub, /staffScopeLine\(/u);
   assert.doesNotMatch(hub, /staffScopeSummary/u);
   const { staffScopeLine } = helpers();
-  assert.equal(staffScopeLine({ desks: [{}, {}], booths: [] }), '데스크 2곳');
+  assert.equal(staffScopeLine({ desks: [{}, {}], booths: [] }), '출입구 2곳');
   assert.equal(staffScopeLine({ desks: [], booths: [{}, {}, {}] }), '부스 3곳');
-  assert.equal(staffScopeLine({ desks: [{}], booths: [{}] }), '데스크 1곳 · 부스 1곳');
+  assert.equal(staffScopeLine({ desks: [{}], booths: [{}] }), '출입구 1곳 · 부스 1곳');
   assert.equal(staffScopeLine({ desks: [], booths: [] }), '배정 업무');
 });
 
@@ -73,7 +73,7 @@ test('start labels are day-level: today, tomorrow, then the date', () => {
 });
 
 test('routing, empty and failure copy, and the organization notice are unchanged', () => {
-  for (const text of ['shouldAutoRouteStaffHub', '배정된 업무가 없습니다. 운영자에게 문의하세요.', '다시 불러오기', 'OrganizationContextNotice', 'orgLineText()', '다른 탭에서 조직이 전환됐습니다']) {
+  for (const text of ['shouldAutoRouteStaffHub', '배정된 업무가 없습니다.', '다시 불러오기', 'OrganizationContextNotice', 'orgLineText()', '다른 탭에서 조직이 전환됐습니다']) {
     assert.ok(hub.includes(text), `${text} stays`);
   }
   assert.match(menuCss, /\.accountMenu\[data-tone="dark"\]/u);

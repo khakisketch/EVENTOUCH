@@ -248,7 +248,7 @@ function LiveCard({ event, clientName, todayKey, labelId }: { event: ConsoleEven
           </ProductLink>
         ) : null}
         <ProductLink className={styles.liveLink} href={`/console/events/${encodeURIComponent(event.id)}`}>
-          개요 열기
+          행사 홈 열기
           <ChevronRightIcon />
         </ProductLink>
       </div>
@@ -309,7 +309,7 @@ function EventRow({ event, clientName, todayKey }: { event: ConsoleEvent; client
               {rest}
               {event.pending > 0 ? (
                 <>
-                  {lead || rest ? " · " : ""}
+                  {lead || rest ? <span className={styles.rowActionDot}> · </span> : null}
                   {/* The next action sits in the line only when there is one: no permanent footer, no `0명` indicator. */}
                   <ProductLink
                     className={styles.rowAction}
@@ -393,7 +393,7 @@ function AgendaItem({ entry, clientName }: { entry: CalendarEntry; clientName: s
         </span>
         <strong className={styles.agendaName}>{event.name}</strong>
         {meta ? <span className={styles.agendaMeta}>{meta}</span> : null}
-        <span className={styles.agendaOpen}>개요 열기 <ChevronRightIcon /></span>
+        <span className={styles.agendaOpen}>행사 홈 열기 <ChevronRightIcon /></span>
         <span className="sr-only"> {stageLabel}{kind === "schedule" ? " · 게시 일정" : ""}</span>
       </ProductLink>
       {event.pending > 0 ? (
@@ -409,7 +409,7 @@ function AgendaItem({ entry, clientName }: { entry: CalendarEntry; clientName: s
   );
 }
 
-export default function ConsoleHome() {
+export default function ConsoleHome({ publicBase = null }: { /** 참가자에게 알리는 주소. */ publicBase?: string | null }) {
   const router = useRouter();
   // The created event's screen is on its way (the list stays up meanwhile); said once, under the header, until the address changes.
   const [opening, startOpening] = useTransition();
@@ -973,8 +973,9 @@ export default function ConsoleHome() {
 
       {createOpen ? (
         <CreateEventDialog
+          publicBase={publicBase}
           clients={clientOptions}
-          duplicateSources={state.events.map((event) => ({
+          sources={state.events.map((event) => ({
             id: event.id,
             name: event.name,
             slug: event.slug,
@@ -986,11 +987,6 @@ export default function ConsoleHome() {
             stage: event.stage,
           }))}
           onClose={() => { setCreateOpen(false); setReloadTick((tick) => tick + 1); }}
-          onConfirmedWithoutDetails={() => {
-            setCreateOpen(false);
-            setReloadTick((tick) => tick + 1);
-            setReceiptNotice("행사 생성이 서버에 반영된 것을 확인했습니다. 목록에서 행사를 확인하세요.");
-          }}
           onClientRegistered={(client) => setState((current) => current.kind === "ready"
             ? { ...current, clients: new Map(current.clients).set(client.id, client.name) }
             : current)}
@@ -1101,7 +1097,7 @@ export default function ConsoleHome() {
                               data-tone={stageDotTone(entry.event.stage)}
                               href={`/console/events/${encodeURIComponent(entry.event.id)}`}
                               title={entry.kind === "schedule" ? `${entry.event.name} · 게시 일정` : entry.event.name}
-                              aria-label={`${entry.event.name}${entry.kind === "schedule" ? " 게시 일정" : ""} 개요 열기`}
+                              aria-label={`${entry.event.name}${entry.kind === "schedule" ? " 게시 일정" : ""} 행사 홈 열기`}
                             >
                               {entry.kind === "schedule" ? <span className={styles.dayChipKind}>일정</span> : null}
                               <span className={styles.dayChipName}>{entry.event.name}</span>

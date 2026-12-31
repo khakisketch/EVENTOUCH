@@ -38,7 +38,7 @@ const lib = load('lib/rich-text.ts');
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const parseRichText = (source) => plain(lib.parseRichText(source));
 const richImageIds = (source) => plain(lib.richImageIds(source));
-const { richPlainText, richSummary, safeHref } = lib;
+const { richPlainText, safeHref } = lib;
 const serverText = require('../server/rich-text.js');
 
 test('a plain-text notice from before the editor reads the same: single breaks stay breaks, blank lines split paragraphs', () => {
@@ -59,7 +59,6 @@ test('marks, lists and escapes parse; an editor empty paragraph is only a blank 
   assert.equal(lists[0].items.length, 2);
   assert.equal(parseRichText('앞\n\n&nbsp;\n\n뒤').length, 2);
   assert.equal(richPlainText('- 하나\n- 둘'), '• 하나\n• 둘');
-  assert.equal(richSummary('**굵게**\n\n- 항목'), '굵게 • 항목');
 });
 
 test('links are limited to http(s), mail and phone; pictures are only event files', () => {
@@ -115,30 +114,26 @@ test('saving checks each picture is this event\'s image, and the public file rou
   assert.match(preparation, /ctx\.resolveFile\(\{ fileId \}, \{ eventId: ctx\.event\.id, contentTypes: \['image\/png', 'image\/jpeg', 'image\/webp'\], maxBytes: 600000 \}\)/);
   const files = fs.readFileSync(path.join(ROOT, 'server/files.js'), 'utf8');
   assert.match(files, /\.\.\.ws\.notices\.flatMap\(n => bodyImageIds\(n\.body\)\.map\(fileId => \(\{ fileId \}\)\)\)/);
-  assert.match(files, /if \(!refs\.some\(ref => ref && ref\.fileId === fileId\)\) throw failure\(404/);
+  assert.match(files, /const open = \(list\) => list\.some\(ref => ref && ref\.fileId === fileId\);/);
+  assert.match(files, /if \(!open\(refs\) && !open\(sceneImages\(await publicEvents\.loadTvScenes\(slug\)\)\)\) throw failure\(404/);
 });
 
 test('every attendee surface renders the body the same safe way; the board shows words only', () => {
   const page = fs.readFileSync(path.join(WEB, 'app/event/[slug]/page.tsx'), 'utf8');
   const home = fs.readFileSync(path.join(WEB, 'app/event/[slug]/home/HomeShell.tsx'), 'utf8');
   const board = fs.readFileSync(path.join(WEB, 'app/screen/[slug]/DisplayBoard.tsx'), 'utf8');
-  // 2026-12-08 (Y7): the home's notice tab renders the same GuideNoticeList as the guide, with the event's own file route.
-  assert.match(home, /<GuideNoticeList\s+notices=\{notices\}\s+headingLevel=\{2\}\s+imageSrc=\{\(fileId\) => `\/api\/public\/events\/\$\{encodeURIComponent\(slug\)\}\/files\/\$\{encodeURIComponent\(fileId\)\}`\}/, 'home');
-  // Reopened 2026-12-16 (AD1, AD9③): the guide lists no notices any more; besides the home's notice tab above, the
-  // 공지사항 tile opens them as stories, whose words go through the same RichText and whose first picture is a parsed
-  // file id on the event's own file route.
-  const stories = fs.readFileSync(path.join(WEB, 'app/event/[slug]/home/HomeStories.tsx'), 'utf8');
-  const tiles = fs.readFileSync(path.join(WEB, 'app/event/[slug]/home/HomeTiles.tsx'), 'utf8');
-  assert.doesNotMatch(page, /<GuideNoticeList|notice\.body/, 'event page renders no notice body');
-  assert.match(stories, /<RichText className=\{S\.caption\} source=\{caption\} imageSrc=\{imageSrc\} \/>/, 'story words');
-  assert.match(stories, /const image = richImageIds\(story\.body\)\[0\];/, 'the story picture is a parsed image id, not raw text');
-  assert.match(stories, /src=\{imageSrc\(image\)\}/);
-  assert.match(tiles, /imageSrc: \(fileId\) => `\/api\/public\/events\/\$\{encodeURIComponent\(slug\)\}\/files\/\$\{encodeURIComponent\(fileId\)\}`/, 'story file route');
-  assert.doesNotMatch(stories, /\{story\.body\}/, 'the story never prints the raw body');
-  assert.match(fs.readFileSync(path.join(WEB, 'app/event/[slug]/GuideNoticeList.tsx'), 'utf8'), /<RichText source=\{notice\.body\} imageSrc=\{imageSrc\} \/>/, 'guide notice list');
-  assert.equal((board.match(/richPlainText\(notice\.body\)/g) || []).length, 2, 'selected and cycling notice frames');
+  // Owner 2026-12-30: the home's notice screen draws every notice as a block, with the event's own file route.
+  assert.match(home, /<NoticeBlocks\s+notices=\{notices\}\s+readerName=\{readerName\}\s+imageSrc=\{\(fileId\) => `\/api\/public\/events\/\$\{encodeURIComponent\(slug\)\}\/files\/\$\{encodeURIComponent\(fileId\)\}`\}/, 'home');
+  // Reopened 2026-12-16 (AD1): the guide lists no notices any more.
+  assert.doesNotMatch(page, /NoticeBlocks|notice\.body/, 'event page renders no notice body');
+  const blocks = fs.readFileSync(path.join(WEB, 'app/event/[slug]/home/NoticeBlocks.tsx'), 'utf8');
+  assert.match(blocks, /<RichText className=\{S\.text\} source=\{rest\} imageSrc=\{imageSrc\} words=\{named\} \/>/, 'the words of a block');
+  assert.match(blocks, /src=\{imageSrc\(picture\.fileId\)\}/, 'the picture on top is a parsed file id, not raw text');
+  assert.doesNotMatch(blocks, /\{notice\.body\}/, 'a block never prints the raw body');
+  // 2026-12-28: only a notice that was put on the screen is drawn; the page shown otherwise turns no notices.
+  assert.equal((board.match(/richPlainText\(notice\.body\)/g) || []).length, 1, 'the notice put on the screen');
   assert.doesNotMatch(board, /\{notice\.body\}/);
-  assert.doesNotMatch(page + home + stories + tiles, /dangerouslySetInnerHTML/);
+  assert.doesNotMatch(page + home + blocks, /dangerouslySetInnerHTML/);
 });
 
 test('after a picture is inserted the cursor moves past it, so the next keystroke does not replace the picture', () => {

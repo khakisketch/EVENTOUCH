@@ -9,7 +9,7 @@ import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-cont
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
-import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import LeaveConfirm from "../../../console-ui/LeaveConfirm";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./participants.module.css";
@@ -187,9 +187,9 @@ export default function ReviewedExit({ eventId, participantId, mode = "exit", on
     }
   }
 
-  return <ConsoleDialog title={isReconcile ? "출입 상태 확인 및 복구" : "확인 후 퇴장 기록"} description={isReconcile ? "최근 출입 기록과 실제 현장 상태가 일치할 때 복구합니다." : "일반 퇴장 처리가 어려운 경우 현장 책임자가 실제 퇴장을 확인합니다."} onClose={onClose} canClose={canClose} busy={busy || (isReconcile && loading)} stickyChrome={isReconcile}
-    footer={isReconcile && pending ? undefined : <ConsoleFormActions>{!isReconcile ? <ProductButton type="button" className="button button-secondary" disabled={busy || loading} onClick={() => { if (canClose()) onClose(); }}>닫기</ProductButton> : null}
-      {!pending ? <ProductButton type="button" className="button button-primary" disabled={!snapshot || !confirmed || !reason.trim() || busy || dismiss || operator.changed} onClick={() => void execute()}>{busy ? "확인 중…" : isReconcile ? "출입 상태 복구" : "퇴장 기록"}</ProductButton> : null}</ConsoleFormActions>}>
+  return <ConsoleDialog title={isReconcile ? "출입 상태 확인 및 복구" : "확인 후 퇴장 기록"} description={isReconcile ? "최근 출입 기록과 실제 현장 상태가 일치할 때 복구합니다." : "일반 퇴장 처리가 어려운 경우 현장 책임자가 실제 퇴장을 확인합니다."} onClose={onClose} canClose={canClose} busy={busy || (isReconcile && loading)}
+    footer={pending ? undefined : <ConsoleFormActions><ProductButton type="button" variant="ghost" disabled={busy || loading} onClick={() => { if (canClose()) onClose(); }}>취소</ProductButton>
+      <ProductButton type="button" className="button button-primary" disabled={!snapshot || !confirmed || !reason.trim() || busy || dismiss || operator.changed} onClick={() => void execute()}>{busy ? "확인 중…" : isReconcile ? "출입 상태 복구" : "퇴장 기록"}</ProductButton></ConsoleFormActions>}>
     <div className={`${uiStyles.formStack} ${styles.reviewBody}`}>
       <p>{isReconcile ? "새로운 입·퇴장 기록은 만들지 않으며 참가 승인, 티켓, 결제와 경품은 변경하지 않습니다." : "참가 승인, 티켓, 결제와 경품 상태는 변경하지 않습니다. 실제 퇴장한 경우에만 기록하세요."}</p>
       {operator.changed ? <ConsoleFeedback kind="warning">운영 조직을 확인한 뒤 계속하세요.</ConsoleFeedback> : null}
@@ -203,7 +203,7 @@ export default function ReviewedExit({ eventId, participantId, mode = "exit", on
           <p><strong>{snapshot.expected.name}</strong>{snapshot.expected.company ? ` · ${snapshot.expected.company}` : " · 소속 없음"} · <span className={styles.reviewedExitFact}>{maskedPhone(snapshot.expected.phone)}</span></p>
           <p>참가 상태 {statusLabel(snapshot.expected.status)}{!isReconcile ? <> · {paymentLabel(snapshot.expected.paymentStatus)} · <span className={styles.reviewedExitFact}>{({ valid: "티켓 유효", expired: "티켓 만료", revoked: "티켓 철회", cancelled: "티켓 취소" } as Record<string, string>)[snapshot.ticketReview] || "티켓 확인 필요"}</span></> : null}</p>
           {isReconcile ? <dl className={styles.reconciliationFacts}>
-            <div><dt>현재 명단</dt><dd>{snapshot.beforeInside === null ? "출입 확인 필요" : snapshot.beforeInside ? "입장 중" : "입장 중 아님"} · 누적 입장 {snapshot.beforeEver === null ? "확인 필요" : snapshot.beforeEver ? "기록됨" : "기록 없음"}</dd></div>
+            <div><dt>현재 명단</dt><dd>{snapshot.beforeInside === null ? "출입 기록 확인 필요" : snapshot.beforeInside ? "입장 중" : "입장 중 아님"} · 누적 입장 {snapshot.beforeEver === null ? "확인 필요" : snapshot.beforeEver ? "기록됨" : "기록 없음"}</dd></div>
             <div><dt>최근 기록</dt><dd>{snapshot.action === "IN" ? "입장" : "퇴장"} · {formatTime(snapshot.enteredAt)}{snapshot.deskName ? ` · ${snapshot.deskName}` : ""}</dd></div>
             <div><dt>복구 후</dt><dd><strong>{snapshot.action === "IN" ? "입장 중" : "퇴장"}</strong> · 누적 입장에 포함</dd></div>
           </dl> : <p>최근 입장 {formatTime(snapshot.enteredAt)}{snapshot.deskName ? ` · ${snapshot.deskName}` : ""}</p>}
@@ -218,8 +218,7 @@ export default function ReviewedExit({ eventId, participantId, mode = "exit", on
         <ProductButton ref={recoveryRef} type="button" className="button button-secondary" disabled={busy || dismiss || operator.changed} onClick={() => void execute(true)}>서버 처리 확인</ProductButton>{" "}
         <ProductButton type="button" className="button button-secondary" disabled={busy || dismiss || operator.changed} onClick={() => void execute()}>같은 요청 다시 시도</ProductButton>
       </section> : null}
-      {dismiss ? <ConsoleConfirm summary={pending ? (isReconcile ? "출입 확인 결과를 아직 확인하지 못했습니다. 닫은 뒤 처리 결과 확인에서 확인해야 합니다." : "퇴장 기록 결과를 아직 확인하지 못했습니다. 닫은 뒤 처리 결과 확인에서 확인해야 합니다.") : (isReconcile ? "작성한 출입 확인 사유가 사라집니다." : "작성한 퇴장 확인 사유가 사라집니다.")}
-        confirmLabel="내용 확인 후 닫기" cancelLabel="계속 작업" onConfirm={onClose} onCancel={() => setDismiss(false)} /> : null}
+      {dismiss ? <LeaveConfirm unsure={Boolean(pending)} onLeave={onClose} onStay={() => setDismiss(false)} /> : null}
     </div>
   </ConsoleDialog>;
 }

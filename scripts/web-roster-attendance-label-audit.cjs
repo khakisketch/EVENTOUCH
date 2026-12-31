@@ -9,7 +9,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axeSource = require('axe-core').source;
-const { settleLayout, openRecipientList } = require('./ui-journey-helpers.cjs');
+const { settleLayout, walkSend } = require('./ui-journey-helpers.cjs');
 const { rosterFilterValue, rosterFilterRadio, openRosterFilters, chooseRosterFilter } = require('./roster-filter-helpers.cjs');
 
 const before = process.argv.includes('--before');
@@ -113,12 +113,11 @@ async function main() {
     await page.screenshot({ path: path.join(out, 'advanced-selected-1280.png'), fullPage: true });
 
     phase = 'message handoff';
-    await page.getByRole('link', { name: /메시지 작성/ }).click();
-    await page.getByText(/명단에서 .*명.*인계받았습니다/).first().waitFor();
-    assert.match(await page.getByText(/명단에서 .*명.*인계받았습니다/).first().innerText(), /제외 1명\(취소·삭제\)/);
-    // V3.3: the recipient list is inline in step 1 (no dialog); the pending names are checked in that list itself.
-    await openRecipientList(page);
-    assert.ok((await page.locator('ul[aria-label="참가자 선택"]').getByText('검증 대기', { exact: false }).count()) > 0, 'pending selection remains for explicit review');
+    await page.locator('#roster-send-message').click();
+    // 넘어온 사람은 묻지 않고 마지막 확인에 이름으로 보인다. 취소한 사람은 넘어오지 않는다.
+    const last = await walkSend(page, { body: '명단에서 넘어온 안내입니다.' });
+    assert.match(await last.getByRole('button', { name: /^받는 사람/ }).innerText(), /검증 대기/);
+    assert.doesNotMatch(await last.innerText(), /검증 취소/);
     await page.screenshot({ path: path.join(out, 'message-handoff-1280.png'), fullPage: true });
 
     phase = 'mobile';

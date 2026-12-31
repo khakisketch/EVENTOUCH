@@ -2,6 +2,7 @@
 
 import ProductButton from "./ProductButton";
 
+import { eulParticle } from "../../lib/korean-particle.cjs";
 import { revealDetailsFor } from "./reveal-details";
 import { useEffect, useId, useState, type ComponentProps } from "react";
 
@@ -12,11 +13,21 @@ function isControl(element: Element): element is Control {
   return element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement;
 }
 
+/** 칸의 이름. 이름 옆의 작은 「필수」처럼 읽지 않는 글자는 뺀다. */
+function nameOf(control: Control): string {
+  const label = control.labels?.[0]?.cloneNode(true) as HTMLElement | undefined;
+  label?.querySelectorAll('[aria-hidden="true"], input, select, textarea').forEach((part) => part.remove());
+  return label?.textContent?.trim().replace(/\s+/g, " ") || control.getAttribute("aria-label") || "입력 항목";
+}
+
 function describe(control: Control): string {
-  const label = control.labels?.[0]?.textContent?.trim().replace(/\s+/g, " ") || control.getAttribute("aria-label") || "입력 항목";
+  const label = nameOf(control);
   const value = control.validity;
-  if (value.valueMissing) return `${label}: 필수 항목입니다.`;
-  if (value.typeMismatch) return `${label}: ${control instanceof HTMLInputElement && control.type === "email" ? "이메일 주소" : "입력 형식"}를 확인하세요.`;
+  if (value.valueMissing) {
+    if (control instanceof HTMLInputElement && control.type === "checkbox") return `${label}: 체크해 주세요.`;
+    return `${label}${eulParticle(label)} ${control instanceof HTMLSelectElement || control.type === "radio" ? "골라" : "적어"} 주세요.`;
+  }
+  if (value.typeMismatch) return `${label}: ${control instanceof HTMLInputElement && control.type === "email" ? "이메일 주소를" : "입력 형식을"} 확인하세요.`;
   if (value.tooShort || value.tooLong) return `${label}: 입력 길이를 확인하세요.`;
   if (value.rangeUnderflow || value.rangeOverflow || value.stepMismatch || value.badInput) return `${label}: 허용된 숫자 범위를 확인하세요.`;
   return `${label}: 입력 내용을 확인하세요.`;

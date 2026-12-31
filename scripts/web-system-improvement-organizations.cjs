@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openStudioPanel, messageStep, openRecipientList } = require('./ui-journey-helpers.cjs');
+const { openSend, openStudioPanel, settleAnimations, walkSend } = require('./ui-journey-helpers.cjs');
 const captureRoot = process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`system-improvement-20261024/ux-${runStamp()}`);
 const runId = process.env.EVENTOUCH_AUDIT_RUN_ID || new Date().toISOString().replace(/[:.]/g, '-');
 const OUT = path.join(captureRoot, `organizations-${runId}`);
@@ -89,6 +89,7 @@ async function main() {
     const capture = async (page, name) => { await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: false }); };
     const inspect = async (page, name) => {
       check(`${name} no horizontal overflow`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await settleAnimations(page); // a popup still fading in reads as a false contrast failure
       await page.evaluate(require('axe-core').source);
       const violations = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length })));
       axe.push({ name, violations });
@@ -218,7 +219,7 @@ async function main() {
     await createPanel.getByRole('button', { name: '이 조직으로 이동', exact: true }).click();
     await first.waitForURL('**/console');
     const cEvent = `ux-c-event-${f.suffix}`;
-    // V3.3: the 모의 발송으로 기록 option lives in step 2, which opens only once a recipient is picked, so the event needs one approved person.
+    // 「메시지 보내기」는 보낼 사람이 있어야 마지막 확인(연습 고르기)까지 갈 수 있으므로 승인된 사람 한 명을 둔다.
     const cWorkspace = f.helpers.emptyWorkspace();
     cWorkspace.participants = [{
       id: `ux-c-person-${f.suffix}`, name: '신규 C 참가자', phone: '01010100777', email: '', company: '', group: '일반', status: 'APPROVED', registrationType: 'PRE', inside: false, everIn: false,
@@ -233,17 +234,15 @@ async function main() {
       await route.fulfill({ response: actual, json: { ...body, messaging: { connected: true, provider: 'fixture-legacy-global-provider' } } });
     });
     await first.goto(`${f.baseUrl}/console/events/${cEvent}/messages`);
-    await first.locator('#message-compose-open').click();
-    // Reopened 2026-11-24 (시안 A): the sentence (with its three pills) is the always-visible composer marker.
-    await first.locator('#campaign-recipients-title').waitFor();
-    await openRecipientList(first); // the manual pick list sits in the 「명단에서 직접 선택」 fold
-    await first.getByRole('checkbox', { name: /신규 C 참가자/ }).first().check(); await messageStep(first, 2);
-    const simulation = first.getByLabel('실제 전송 없이 모의 기록', { exact: false });
-    check('fresh org starts in locked simulation mode without inherited real send', await simulation.isChecked() && await simulation.isDisabled());
+    await openSend(first);
+    const last = await walkSend(first, { body: '신규 조직 합성 안내', who: 'pick', people: ['신규 C 참가자'] });
+    const practice = last.locator('[data-choice="practice"]');
+    check('fresh org starts in locked simulation mode without inherited real send', await practice.getAttribute('aria-pressed') === 'true' && await practice.isDisabled());
     await capture(first, 'new-org-simulation-only-390');
     await inspect(first, 'new-org-simulation-only-390');
     await first.setViewportSize({ width: 1280, height: 900 });
     await capture(first, 'new-org-simulation-only-1280');
+    first.once('dialog', (dialog) => dialog.accept()); // 적던 것이 있어 브라우저가 한 번 묻는다.
     await first.goto(f.baseUrl + '/console/team');
     await first.getByRole('heading', { name: '구성원', exact: true }).waitFor();
     await first.getByRole('tab', { name: '연동·활동' }).click();
@@ -426,10 +425,10 @@ async function main() {
     await first.reload();
     // The tab choice rides the URL hash across the reload; this check lives on the member list.
     await first.getByRole('tab', { name: '구성원', exact: true }).click();
-    const memberRow = first.getByRole('list', { name: '구성원 목록', exact: true }).locator('li').filter({ hasText: f.manager.email });
-    // Account actions live in the member drawer opened from the row.
-    await memberRow.getByRole('button').first().click();
-    const memberDrawer = first.locator('[role="group"][aria-label="상세 내용"]:visible').first().locator('xpath=ancestor::*[self::aside or @role="dialog" or @role="complementary"][1]');
+    // Account actions live in the member window opened from the row.
+    await first.locator(`#member-open-${f.manager.id}`).click();
+    const memberDrawer = first.locator('[aria-modal="true"]').filter({ has: first.locator(`#org-role-panel-${f.manager.id}`) }).first();
+    await memberDrawer.waitFor();
     const reset = memberDrawer.getByRole('button', { name: '비밀번호 재설정', exact: true });
     check('known shared account offers no enabled password reset', await reset.count() === 0 || await reset.isDisabled());
     check('shared account explains the cross-organization restriction before input', /공유|여러 조직/.test(await memberDrawer.innerText()) && await first.locator('#reset-password').count() === 0);
@@ -438,7 +437,7 @@ async function main() {
     check('shared account password hash remains unchanged', (await f.harness.database.query('SELECT password_hash FROM accounts WHERE id=$1', [f.manager.id])).rows[0].password_hash === hashBefore);
     await capture(first, 'shared-password-reset-restricted-upfront-1280');
     await memberDrawer.getByRole('button', { name: '이 조직 소속 사용 중지', exact: true }).click();
-    await first.getByRole('button', { name: /소속.*중지.*확인|사용 중지한다|이 조직 소속만 사용 중지/ }).click();
+    await first.getByRole('alertdialog').getByRole('button', { name: '사용 중지', exact: true }).click();
     await first.getByText(/사용 중지했습니다/, { exact: false }).first().waitFor();
     const membership = (await f.harness.database.query('SELECT active FROM organization_memberships WHERE org_id=$1 AND account_id=$2', [cOrg.id, f.manager.id])).rows[0];
     check('deactivation changes only C membership, not the global account or A membership', membership.active === false && (await f.harness.database.query('SELECT active FROM accounts WHERE id=$1', [f.manager.id])).rows[0].active === true && (await f.harness.database.query('SELECT active FROM organization_memberships WHERE org_id=$1 AND account_id=$2', [a.organizationId, f.manager.id])).rows[0].active === true);

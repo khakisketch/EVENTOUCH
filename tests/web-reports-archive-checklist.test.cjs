@@ -15,21 +15,6 @@ const WEB = path.join(__dirname, '..', 'apps', 'web');
 const read = (rel) => fs.readFileSync(path.join(WEB, rel), 'utf8');
 const REPORTS = 'app/console/events/[id]/reports/ReportsWorkspace.tsx';
 
-test('each archive prerequisite links to its own fix', () => {
-  const workspace = read('app/console/events/[id]/reports/EventCloseFlow.tsx');
-  // 2026-12-17: 행사 설정의 「진행 단계」는 없어졌고 단계 전환은 개요의 「진행 단계」 카드(#event-stage)에서 한다.
-  assert.match(workspace, /#event-stage/u, 'stage item jumps to the overview stage card');
-  assert.doesNotMatch(workspace, /settings#settings-stage/u, 'no step points at the removed settings stage section');
-  // V3.3 (2026-12-02): closing intake is on 참가자 › 참가 접수.
-  assert.match(workspace, /participants\/registration/u, 'open intake jumps to the intake screen');
-  assert.doesNotMatch(workspace, /settings#settings-intake|settings\?closeStep=intake/u, 'no step points at the removed settings section');
-  assert.match(workspace, /participants\?status=PENDING/u, 'pending approvals jump to the filtered roster');
-  assert.match(workspace, /승인 대기 \{inputs\.pending\}명/u, 'pending count reads the same parent bootstrap state');
-  assert.match(read(REPORTS), /pending: state\.metrics\.pending/u, 'hub receives the current pending count, not a second copy');
-  assert.match(workspace, /\/programs`/u, 'open programs jump to the program screen');
-  assert.match(workspace, /\/draws`/u, 'draw-side opens jump to the draws screen');
-});
-
 test('the open report survives a checklist round-trip in the hash', () => {
   const workspace = read(REPORTS);
   assert.match(workspace, /#report-\(\[\^#\]\+\)/u, 'detail id has a hash grammar');
@@ -38,11 +23,8 @@ test('the open report survives a checklist round-trip in the hash', () => {
   assert.doesNotMatch(workspace, /행사 설정 · 진행 단계에서 확인·전환/u, 'the context-losing single link is gone; each item owns its link');
 });
 
-test('report print drops inner ids and cleans up past afterprint', () => {
+test('the report PDF is a separate slide tab: no cloned DOM, no leftover print cleanup', () => {
   const workspace = read(REPORTS);
-  assert.match(workspace, /clone\.id = "eventouch-report-print"/u, 'print clone keeps its stylesheet identity');
-  assert.match(workspace, /querySelectorAll\("\[id\]"\)\.forEach/u, 'clone descendants drop duplicate ids');
-  assert.match(workspace, /removeAttribute\("id"\)/u);
-  assert.match(workspace, /matchMedia\("print"\)/u, 'print-media change covers browsers without afterprint');
-  assert.match(workspace, /pagehide/u, 'mid-dialog navigation still cleans up');
+  assert.doesNotMatch(workspace, /eventouch-report-print|querySelectorAll\("\[id\]"\)|afterprint|pagehide/u);
+  assert.match(workspace, /window\.open\(url, "_blank", "noopener"\)/u, 'the slide view opens in its own tab');
 });

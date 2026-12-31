@@ -132,6 +132,18 @@ test('a-rejected-recipient-is-recorded-as-failed-while-the-rest-proceed', async 
   assert.equal(result.message.status, 'SENDING', 'the rest are still in flight');
 });
 
+test('what-stopped-the-whole-campaign-is-recorded-on-it', async () => {
+  const stopped = async (rejected) => {
+    const workspace = workspaceWith([{ participantId: 'p1', name: '가', phone: '01011111111', status: 'SENDING' }]);
+    const provider = { state: { connected: true }, async sendBatch() { return { accepted: false, reason: 'ALL_REJECTED', rejected: [{ participantId: 'p1', ...rejected }] }; } };
+    return (await dispatchCampaign(fakeDatabase(workspace), provider, dispatchFor(workspace))).message;
+  };
+  const channel = await stopped({ reason: 'ALIMTALK_NOT_CONFIGURED', error: '카카오 채널이 연결되지 않았습니다' });
+  assert.deepEqual([channel.status, channel.alimtalkChannelMissing, channel.deliveries[0].error], ['FAILED', true, '카카오 채널이 연결되지 않았습니다']);
+  const long = await stopped({ reason: 'TOO_LONG', error: '보낼 수 있는 길이를 넘었습니다' });
+  assert.deepEqual([long.status, long.personalizedTextTooLongCount, long.alimtalkChannelMissing], ['FAILED', 1, undefined]);
+});
+
 test('a-campaign-where-nothing-was-accepted-is-failed', async () => {
   const workspace = workspaceWith([{ participantId: 'p1', name: '가', phone: '01011111111', status: 'SENDING' }]);
   const db = fakeDatabase(workspace);
@@ -155,7 +167,7 @@ test('an-unresolvable-recipient-in-the-provider-response-is-failed-not-ignored',
   const result = await dispatchCampaign(db, provider, dispatchFor(workspace));
 
   assert.equal(result.message.deliveries[0].status, 'FAILED');
-  assert.match(result.message.deliveries[0].error, /확인하지 못했습니다/);
+  assert.match(result.message.deliveries[0].error, /이 사람의 결과를 찾지 못했습니다/);
 });
 
 // --- delivery resolution ---------------------------------------------------
@@ -499,7 +511,7 @@ test('an-mms-provider-without-upload-support-fails-honestly', async () => {
 
     assert.equal(result.accepted, false);
     assert.equal(result.message.status, 'FAILED');
-    assert.match(result.message.deliveries[0].error, /MMS를 지원하지 않는 공급사/);
+    assert.match(result.message.deliveries[0].error, /이 발송 업체로는 사진 문자를 보낼 수 없습니다/);
   } finally {
     if (previous === undefined) delete process.env.STORAGE_DIR;
     else process.env.STORAGE_DIR = previous;

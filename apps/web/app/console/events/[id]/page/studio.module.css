@@ -94,6 +94,9 @@
 .artText::after { height: 3px; top: 43px; opacity: 0.8; }
 .artText[data-pos="bottom"]::before { top: 50px; }
 .artText[data-pos="bottom"]::after { top: 61px; }
+.artText[data-pos="below"] { inset-block-end: 40%; }
+.artText[data-pos="below"]::before { top: calc(100% + 8px); background: var(--ink); }
+.artText[data-pos="below"]::after { top: calc(100% + 19px); background: var(--muted); }
 .artText[data-pos="none"]::before, .artText[data-pos="none"]::after { display: none; }
 
 .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: var(--s3); }
@@ -105,11 +108,13 @@
 
 .stageDialog { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--s3); height: 100%; min-height: 0; color: var(--paper); }
 .stageDialogBar { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4) 0; }
-/* The choices wrap among themselves, so 닫기 keeps the top right corner on a narrow screen. */
+/* The choices wrap among themselves, so ✕ keeps the top right corner on a narrow screen. */
 .stageDialogBar > :first-child { flex: 1; min-width: 0; }
 .stageDialogBody { display: grid; place-items: start center; min-height: 0; padding: 0 var(--s3) var(--s4); overflow: auto; }
 .stageDialogBody > * { width: 100%; max-width: 440px; }
-.stageClose { min-height: 44px; padding: 0 var(--s4); border: 1px solid color-mix(in srgb, var(--paper) 45%, transparent); border-radius: var(--r-ctl); background: transparent; color: var(--paper); font: inherit; font-weight: var(--fw-strong); cursor: pointer; }
+.stageClose { display: grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--paper); cursor: pointer; }
+.stageClose:hover { background: color-mix(in srgb, var(--paper) 16%, transparent); }
+.stageClose:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 
 .phoneOnly { display: none; }
 

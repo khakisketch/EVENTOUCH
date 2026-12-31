@@ -1,5 +1,5 @@
+import { withBasicTemplates } from "../../../../../../lib/basic-templates.cjs";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
-import { readCloseSnapshot } from "../../../../console-event-close";
 import {
   asRecord,
   parseAutoNotify,
@@ -40,28 +40,19 @@ export function parseMessagesBootstrap(input: { eventId: string; meOk: boolean; 
   const canManage = role === "AGENCY" || (role === "MANAGER" && memberships.some(
     (membership) => membership.accountId === myId && membership.eventId === eventId
   ));
-  // messages scope for sends/templates, settings scope for event.stage
-  // archive (server/event-permissions.js authority). Unknown membership
-  // shapes are accepted by the helper; a throw never blocks reads.
+  // messages scope for sends/templates (server/event-permissions.js authority).
+  // Unknown membership shapes are accepted by the helper; a throw never blocks reads.
   let canWriteMessages = canManage;
-  let canArchive = canManage;
   try {
     canWriteMessages = canWriteEvent({ role, userId: myId, memberships, eventId }, "message.create-reviewed");
   } catch {
     canWriteMessages = canManage;
-  }
-  try {
-    canArchive = canWriteEvent({ role, userId: myId, memberships, eventId }, "event.stage");
-  } catch {
-    canArchive = canManage;
   }
   const events = Array.isArray(bootstrap.events) ? bootstrap.events : [];
   const event = events.map(asRecord).find((item) => item?.id === eventId);
   const workspaces = asRecord(bootstrap.workspaces);
   const workspace = asRecord(workspaces?.[eventId]);
   if (!event || !workspace) return { kind: "notFound" };
-  const clients = Array.isArray(bootstrap.clients) ? bootstrap.clients : [];
-  const client = clients.map(asRecord).find((item) => item?.id === event.clientId);
   const venue = asRecord(workspace.venue);
   const scopedIntegrations = parseOrgIntegrations(bootstrap.integrations);
   const schedule = asRecord(bootstrap.messageSchedule);
@@ -85,20 +76,12 @@ export function parseMessagesBootstrap(input: { eventId: string; meOk: boolean; 
     hasRecipientReviewVersions: Boolean(recipientReviewVersions),
     ready: {
       kind: "ready",
-      closeSnapshot: readCloseSnapshot(event, workspace),
       eventName: text(event.name, eventId),
       eventDate: text(event.date),
       stage: text(event.stage).toUpperCase(),
-      eventMeta: {
-        clientName: text(client?.name),
-        date: text(event.date),
-        start: text(event.start),
-        end: text(event.end),
-        venue: text(venue?.name) || text(event.venue),
-      },
+      eventMeta: { start: text(event.start), end: text(event.end), venue: text(venue?.name) || text(event.venue) },
       canManage,
       canWriteMessages,
-      canArchive,
       // Display authority for the send path below: the current org's
       // scoped integrations. Never /api/health (process-shared legacy
       // state). Sending behavior is untouched by this value, except the
@@ -106,12 +89,15 @@ export function parseMessagesBootstrap(input: { eventId: string; meOk: boolean; 
       integrations: scopedIntegrations,
       messageSchedule,
       participants,
-      templates: Array.isArray(workspace.templates)
-        ? workspace.templates.flatMap((value) => {
-            const parsed = parseTemplate(value);
-            return parsed ? [parsed] : [];
-          })
-        : [],
+      luckyHolders: Array.isArray(workspace.luckyNumbers) ? workspace.luckyNumbers.flatMap((value) => {
+        const item = asRecord(value);
+        return item && typeof item.participantId === "string" && Number.isInteger(item.number) ? [item.participantId] : [];
+      }) : [],
+      // The event's own templates, then the five basic messages every event has.
+      templates: withBasicTemplates(workspace.templates).flatMap((value) => {
+        const parsed = parseTemplate(value);
+        return parsed ? [parsed] : [];
+      }),
       campaigns: Array.isArray(workspace.messages)
         ? workspace.messages.flatMap((value) => {
             const parsed = parseCampaign(value);

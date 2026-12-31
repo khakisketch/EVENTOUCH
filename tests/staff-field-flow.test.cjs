@@ -20,6 +20,9 @@ const hub = fs.readFileSync(
   'utf8'
 );
 
+const resend = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../apps/web/app/staff/scan-resend.ts'), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText, { exports: resend });
+
 test('scan-success-groups-summary-and-next-action-before-auxiliary-acts', () => {
   assert.match(work, /aria-label="스캔 결과"/);
   assert.match(work, /다음 참가자를 스캔하세요/);
@@ -27,8 +30,8 @@ test('scan-success-groups-summary-and-next-action-before-auxiliary-acts', () => 
   assert.match(work, /aria-label="다음 참가자" onClick=\{prepareNextParticipant\}/, 'a plain success hands back to the camera on a tap');
   assert.match(work, /const writeLocked = correctionLocked \|\| orgChanged/);
   // Auxiliary nametag stays available but quiet (ghost) and after the result.
-  const nextIndex = work.indexOf('다음 참가자');
-  const nametagIndex = work.indexOf('네임택 인쇄');
+  const nextIndex = work.search(/onClick=\{prepareNextParticipant\}>\s*다음 참가자/);
+  const nametagIndex = work.search(/aria-expanded=\{nametagOpen\}/);
   assert.ok(nextIndex !== -1 && nametagIndex !== -1 && nextIndex < nametagIndex);
   assert.match(work, /variant="ghost" disabled=\{writeLocked\} aria-expanded=\{nametagOpen\}/);
   // No existing copy is dropped: identity, verdict, booth, and reentry stay.
@@ -45,7 +48,7 @@ test('scan-failure-guides-retry-and-manual-entry-without-repeating-itself', () =
   assert.match(work, /scanFailureRef\.current\?\.scrollIntoView\(\{ block: "center", behavior: "instant" \}\)/);
   // Reopened 2026-11-26: "already out" is announced like "already in".
   // 2026-11-29: an approver's admission hold names the person; everyone else still reads result.message.
-  assert.match(work, /role=\{boothLimitReached \|\| alreadyDone \? "status" : "alert"\}>\{approverHoldMessage \?\? result\.message\}/);
+  assert.match(work, /role=\{boothLimitReached \|\| alreadyDone \? "status" : "alert"\}>\{scanResendWait !== null \? SCAN_RESENDING_MESSAGE : approverHoldMessage \?\? result\.message\}/);
   assert.match(work, /카메라가 안 되면 티켓 코드를 직접 입력하세요/);
   assert.match(work, /result\.message\.includes\("다시 시도"\)/);
   // A definitive failure is acknowledged with 확인, never "다시 스캔": nothing is wrong with the camera.
@@ -53,7 +56,6 @@ test('scan-failure-guides-retry-and-manual-entry-without-repeating-itself', () =
 });
 
 test('recent-checks-read-as-one-line-and-offer-next-scan-flow', () => {
-  assert.match(work, /같은 티켓을 다시 스캔하면 같은 결과가 나옵니다/);
   assert.match(work, /actionLabel/);
   assert.match(work, /부스 인증/);
   assert.match(work, /정정됨/);
@@ -118,6 +120,7 @@ test('lost response blocks another ticket and replays the exact frozen desk and 
     const abandoned = [], forgotten = [];
     let ids = 0;
     const sandbox = {
+      ...resend,
       assignment: { id: 'assignment-original' }, activeScope: { eventId: 'event-original' }, activeTask: task,
       deskId: 'desk-original', boothId: 'booth-original', selectedDesk: { name: '원래 데스크', action: 'IN' }, selectedBooth: { name: '원래 부스' },
       scanBusyRef: { current: false }, pendingScanRef: { current: null }, pendingScanIdRef: { current: new Map() },
@@ -237,7 +240,7 @@ test('scan-320-fallback-peeks-without-a-fixed-overlay', () => {
   const cameraOrder = work.indexOf('카메라 켜기');
   const codeOrder = work.indexOf('코드 입력');
   assert.ok(stageOrder !== -1 && barOrder !== -1 && cameraOrder !== -1 && codeOrder !== -1 && stageOrder < barOrder && barOrder < cameraOrder && cameraOrder < codeOrder, 'stage, then the camera action, then the code sheet button');
-  assert.match(work, /<ConsoleDialog title="티켓 코드 입력" presentation="drawer"/);
+  assert.match(work, /<ConsoleDialog title="티켓 코드 입력"/);
 });
 
 test('scan-result-binds-request-location-not-current-selection', () => {
@@ -283,8 +286,8 @@ test('scan-result-clears-when-context-changes-so-stale-place-never-sticks', () =
   assert.match(scan, /const attendanceReviewRequired = isDesk && res\.status === 409 && data\?\.code === "CHECK_ATTENDANCE_REVIEW_REQUIRED"/);
   assert.match(scan, /const sourceUnavailable = isDesk && res\.status === 409 && data\?\.code === "CHECK_SOURCE_UNAVAILABLE"/);
   assert.match(scan, /\["TICKET_STATUS_CONFLICT", "CHECK_OUT_REVIEW_REQUIRED"\]\.includes\(data\.code\)/);
-  assert.match(scan, /const uncertain = !deskChanged && !manualChanged && !attendanceReviewRequired && !eligibilityReviewRequired && !sourceUnavailable && \(pending\.uncertain \|\| res\.status >= 500 \|\| \[408, 425, 429\]\.includes\(res\.status\)\)/);
-  assert.match(scan, /if \(deskChanged \|\| manualChanged \|\| attendanceReviewRequired \|\| eligibilityReviewRequired \|\| sourceUnavailable\) \{ abandonOperatorAttempt\(pending\.commandId\); forgetOperatorReceipt\(pending\.commandId\); \}/);
+  assert.match(scan, /const uncertain = !alreadyIn && !alreadyOut && !deskChanged && !manualChanged && !attendanceReviewRequired && !eligibilityReviewRequired && !sourceUnavailable && \(pending\.uncertain \|\| res\.status >= 500 \|\| \[408, 425, 429\]\.includes\(res\.status\)\)/);
+  assert.match(scan, /if \(alreadyIn \|\| alreadyOut \|\| deskChanged \|\| manualChanged \|\| attendanceReviewRequired \|\| eligibilityReviewRequired \|\| sourceUnavailable\) \{ abandonOperatorAttempt\(pending\.commandId\); forgetOperatorReceipt\(pending\.commandId\); \}/);
   assert.match(scan, /pendingScanIdRef\.current\.delete\(attempt\)/);
   // Late-edit and focus-steal guards stay with the bound result.
   assert.match(scan, /scanEditRevisionRef\.current/);
@@ -298,10 +301,9 @@ test('hub-empty-and-error-wrap-by-word-and-keep-next-action-findable', () => {
   assert.match(styles, /\.hubNote\s*\{[^}]*word-break:\s*keep-all/s);
   assert.match(styles, /\.hubNote\s*\{[^}]*overflow-wrap:\s*break-word/s);
   assert.match(hub, /className=\{workStyles\.hubNote\}/);
-  // Existing copy stays verbatim (source of truth for invite honesty test).
-  assert.match(hub, /배정된 업무가 없습니다\. 운영자에게 문의하세요\./);
-  assert.match(hub, /운영 콘솔.*현장 관리.*스태프 배정/);
-  assert.match(hub, /초대 메일·행사 안내의 문의처/);
+  // 배정이 없을 때 무엇을 해야 하는지까지 적는다.
+  assert.match(hub, /배정된 업무가 없습니다\./);
+  assert.match(hub, /이 화면을 안내한 담당자에게 배정됐는지 물어봐 주세요/);
   assert.match(hub, /다시 불러오기/);
   // No inputs are introduced; hub still holds no drafts and issues no writes.
   assert.doesNotMatch(hub, /<input/);
@@ -336,7 +338,7 @@ test('staff-warnings-wrap-by-word-without-mid-syllable-split', () => {
   assert.match(work, /처리 응답을 확인하지 못했습니다\. 같은 업무·티켓으로 다시 시도하세요\./);
   // Reopened 2026-11-26: "already out" is announced like "already in".
   // 2026-11-29: an approver's admission hold names the person; everyone else still reads result.message.
-  assert.match(work, /role=\{boothLimitReached \|\| alreadyDone \? "status" : "alert"\}>\{approverHoldMessage \?\? result\.message\}/);
+  assert.match(work, /role=\{boothLimitReached \|\| alreadyDone \? "status" : "alert"\}>\{scanResendWait !== null \? SCAN_RESENDING_MESSAGE : approverHoldMessage \?\? result\.message\}/);
   assert.match(work, /place:\s*requestPlace/);
   assert.match(work, /window\.setTimeout\(\(\) => controller\.abort\(\), 15000\)/);
 });

@@ -3,6 +3,7 @@ const { test: nodeTest, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const { databaseUrl, startApiHarness, insertAccount, insertEvent, insertMembership, sessionCookie, requestJson, LEGACY_ORG } = require('./helpers/postgres-api-server.cjs');
 const { floorplanPng } = require('./helpers/floorplan-image.cjs');
@@ -171,4 +172,23 @@ test('lost commit response retains the original bytes for same-command receipt r
     const read=await fetch(`${h.baseUrl}/api/events/event-a/files/${replay.json.file.fileId}`,{headers:{cookie}});
     assert.equal(read.status,200); assert.deepEqual(Buffer.from(await read.arrayBuffer()),png);
   } finally { h.database.transaction=transaction; }
+});
+
+test('a picture whose reader leaves half-way does not stay open', async () => {
+  // Going to another page cancels the pictures that are still loading. Each one used to keep its file open.
+  const saved=await upload({bytes:Buffer.concat([png,crypto.randomBytes(4*1024*1024)])}); assert.equal(saved.status,201);
+  const files=require('node:fs/promises'), open=files.open; let held=0, seen=0;
+  files.open=async (...args)=>{const handle=await open(...args); held+=1; seen+=1; handle.on('close',()=>{held-=1;}); return handle;};
+  try {
+    await Promise.all(Array.from({length:6},()=>new Promise((resolve,reject)=>{
+      const request=http.get(`${h.baseUrl}/api/events/event-a/files/${saved.json.file.fileId}`,{agent:false,headers:{cookie}},(response)=>{
+        assert.equal(response.statusCode,200);
+        response.once('data',()=>{request.destroy();resolve();});
+        response.on('error',()=>{});
+      });
+      request.on('error',(error)=>{if(error.code!=='ECONNRESET')reject(error);});
+    })));
+    for(let wait=0;held&&wait<60;wait+=1) await new Promise(resolve=>setTimeout(resolve,50));
+    assert.ok(seen>=6); assert.equal(held,0,'every file is closed again');
+  } finally { files.open=open; }
 });

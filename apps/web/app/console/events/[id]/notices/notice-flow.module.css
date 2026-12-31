@@ -1,0 +1,10 @@
+/* 제목·내용 아래의 「이름」. 문자의 같은 버튼(messages/shared/body-field)과 간격이 같다. */
+.name p {
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.name > div {
+  margin-block-start: var(--s2);
+}

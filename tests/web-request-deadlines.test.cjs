@@ -148,8 +148,8 @@ for (const stale of ['epoch', 'cancelled']) test(`old login denial cannot overwr
 test('CSV filename preserves mapping, quoting and physical row numbers across advisory MIME values', async () => {
   const results = [];
   for (const type of ['text/csv', 'text/plain', '', 'application/vnd.ms-excel']) {
-    const world = runtime({ submittingRef: { current: false }, importLocked: false, fileReadingRef: { current: false }, fileReadIdRef: { current: 0 }, extraFields: [], publishedLabels: {}, detectExtraColumns: () => ({}) });
-    stateSetters(world.sandbox, ['readingFile', 'fileError', 'fileName', 'headers', 'dataRows', 'preview', 'phoneReviewed', 'errorsOpen', 'committed', 'fileKind', 'map', 'extraMap', 'groupColumn']);
+    const world = runtime({ submittingRef: { current: false }, importLocked: false, fileReadingRef: { current: false }, fileReadIdRef: { current: 0 }, extraFields: [], publishedLabels: {}, detectExtraColumns: () => ({}), resetQuestions: () => {} });
+    stateSetters(world.sandbox, ['readingFile', 'fileError', 'fileName', 'headers', 'dataRows', 'preview', 'phoneReviewed', 'errorsOpen', 'fixesOpen', 'committed', 'fileKind', 'map', 'extraMap', 'groupColumn']);
     // Reopened 2026-11-24: the import reads a 그룹 column and flags non-mobile numbers, so those helpers and limits load too.
     world.functions(IMPORT, ['readFile', 'previewFor', 'stripBom', 'parseCsv', 'parseTxt', 'normalizePhone', 'isKoreanMobile', 'validateRows', 'detectColumns', 'detectGroupColumn', 'readAnswer', 'parseChecked', 'headerParts'], ['MAX_BYTES', 'MAX_ROWS', 'MAX_GROUP', 'GROUP_WORDS', 'OVER_LIMIT_MESSAGE', 'HEADER_WORDS', 'EMPTY_MAP', 'CHECKED_WORDS', 'UNCHECKED_WORDS']);
     const content = 'phone,name,company\r\n01000009999,"Synthetic, Name","Fixture\nCompany"\r\ninvalid,Bad,Other';
@@ -169,9 +169,12 @@ function engageReadWorld(fetch) {
     liveSlugRef: { current: 'synthetic' }, ticketSlugRef: { current: 'synthetic' }, ticketRef: { current: 'bearer-original' },
     // Reopened 2026-11-23: the load effect now reads the background-refresh flag; these deadline tests are user-triggered reads.
     silentReloadRef: { current: false },
+    readingRef: { current: null },
     state: { kind: 'loading' },
     // The page reads the event's home color for its ground; the deadline tests do not care which.
     normalizeHomeStyle: () => ({ backgroundColor: '#B9DEF0' }),
+    // 휴대폰 퀴즈가 TV의 색을 쓴다(lib/phone-look): 이 시험들은 색을 보지 않는다.
+    phoneLook: () => null, parseLiveStyle: () => null,
     // Reopened 2026-11-19: the header also wears the published banner.
     readAttendeeTheme: () => ({}),
     questionTexts: { module: 'keep my unsent draft' },

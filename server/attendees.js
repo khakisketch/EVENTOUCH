@@ -32,7 +32,7 @@ const CODE_TTL_MINUTES = 10;
 const CODE_MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_SECONDS = 60;
 const DAILY_CAP_PER_PHONE = 10;
-const HOURLY_GLOBAL_CAP = 500;
+const HOURLY_CAP = 500;
 const GRANT_TTL_MINUTES = 15;
 const SESSION_DEFAULT_DAYS = 90;
 const SESSION_EVENT_TAIL_DAYS = 30;
@@ -62,6 +62,13 @@ function validPhone(phone) {
 
 function failure(status, message, field, code) {
   return Object.assign(new Error(message), { status }, field ? { field } : {}, code ? { code } : {});
+}
+
+// How many codes one organization sends in an hour. Every code costs a text message, so a setting that is not a number
+// keeps the cap instead of lifting it.
+function hourlyCap(env = process.env) {
+  const value = Number(env.EVENTOUCH_VERIFY_HOURLY_CAP);
+  return Number.isInteger(value) && value >= 1 && value <= 100000 ? value : HOURLY_CAP;
 }
 
 // Generic failure shared by every confirm path so responses do not tell
@@ -195,8 +202,7 @@ function createAttendeeAccess(database, { transport } = {}) {
          AND e.org_id IS NOT DISTINCT FROM $1::text`,
       [eventOrgId]
     );
-    const hourlyCap = Number(process.env.EVENTOUCH_VERIFY_HOURLY_CAP || HOURLY_GLOBAL_CAP);
-    if (hourly.rows[0].n >= hourlyCap) {
+    if (hourly.rows[0].n >= hourlyCap()) {
       throw failure(429, '요청이 많습니다. 잠시 후 다시 시도하세요');
     }
     const recent = await client.query(

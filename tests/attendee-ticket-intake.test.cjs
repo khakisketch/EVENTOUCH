@@ -121,6 +121,21 @@ test('fetchAttendeeTicket: bearer header and same-origin only when there is some
   assert.equal(broken.res.status, 502);
 });
 
+test('tabTicket and readTabTicket: this tab\'s own ticket, read without changing what is kept', async () => {
+  const w = world();
+  assert.equal(w.intake.tabTicket('synthetic'), '');
+  w.storage.storeTicket('synthetic', 'bearer');
+  assert.equal(w.intake.tabTicket('synthetic'), 'bearer');
+  const calls = [];
+  w.sandbox.fetch = async (url, init) => { calls.push([url, init.headers.authorization]); return { status: 404, json: async () => ({}) }; };
+  const read = vm.runInContext('(async (intake, ...a) => intake.readTabTicket(...a))', w.sandbox);
+  const { res } = await read(w.intake, 'synthetic', 'bearer', new AbortController().signal);
+  assert.deepEqual([calls, res.status], [[['/api/public/events/synthetic/ticket', 'Bearer bearer']], 404]);
+  assert.equal(w.intake.tabTicket('synthetic'), 'bearer', 'a refusal here is not this reader\'s to act on');
+  w.identity.markTicketRejected('synthetic');
+  assert.equal(w.intake.tabTicket('synthetic'), '', 'a refused ticket is not sent again');
+});
+
 test('forgetRefusedTicket drops the stored bearer and marks the visit rejected (a dropped connection must not call it)', () => {
   const w = world();
   w.storage.storeTicket('synthetic', 'bearer');

@@ -268,6 +268,34 @@ test('the client report counts quiz correct answers with the same rule as the co
   assert.equal(report.report.snapshot.programs.find((row) => row.name === 'R').correct, 3);
 });
 
+test('one press grades everyone who wrote the same answer: all of them change, or none does', async () => {
+  const f = await fixture();
+  const [A, B, C] = f.people;
+  const q = (await f.ok('module.save', { type: 'quiz', title: '본사는?', answers: ['서울'] })).module;
+  const other = (await f.ok('module.save', { type: 'quiz', title: '다른 문제', answers: ['1'] })).module;
+  await f.ok('module.status', { id: q.id, status: 'OPEN' });
+  await f.ok('module.status', { id: other.id, status: 'OPEN' });
+  for (const [person, answer] of [[A, '서울특별시'], [B, '서울특별시'], [C, '부산']]) assert.equal((await f.submit(person, q.id, answer)).status, 201);
+  assert.equal((await f.submit(A, other.id, '2')).status, 201);
+  const row = async (person, module = q) => (await f.ws()).responses.find((item) => item.moduleId === module.id && item.participantId === person.id);
+  const [a, b, stray] = [await row(A), await row(B), await row(A, other)];
+  const same = [{ responseId: a.id, expectedGradeVersion: 0 }, { responseId: b.id, expectedGradeVersion: 0 }];
+  const done = await f.ok('response.grade', { moduleId: q.id, grade: 'CORRECT', responses: same });
+  assert.deepEqual(done.responses.map((item) => [item.responseId, item.manualGrade, item.gradeVersion]), [[a.id, 'CORRECT', 1], [b.id, 'CORRECT', 1]]);
+  assert.equal((await row(C)).manualGrade, undefined, 'another answer is left alone');
+
+  // One of them changed meanwhile, or belongs to another question: nobody is touched.
+  await f.ok('response.grade', { moduleId: q.id, responseId: a.id, grade: 'INCORRECT', expectedGradeVersion: 1 });
+  const stale = await f.op('response.grade', { moduleId: q.id, grade: 'AUTO', responses: [{ responseId: b.id, expectedGradeVersion: 1 }, { responseId: a.id, expectedGradeVersion: 1 }] });
+  assert.deepEqual([stale.status, stale.json.code], [409, 'GRADE_CHANGED']);
+  assert.equal((await f.op('response.grade', { moduleId: q.id, grade: 'AUTO', responses: [{ responseId: b.id, expectedGradeVersion: 1 }, { responseId: stray.id, expectedGradeVersion: 0 }] })).status, 404);
+  assert.deepEqual([(await row(B)).manualGrade, (await row(B)).gradeVersion], ['CORRECT', 1]);
+
+  for (const responses of [[], [same[0], same[0]], [null], 'x', Array.from({ length: 1001 }, (_, index) => ({ responseId: `r${index}`, expectedGradeVersion: 0 }))]) {
+    assert.equal((await f.op('response.grade', { moduleId: q.id, grade: 'CORRECT', responses })).status, 400);
+  }
+});
+
 test('quiz answers: non-string items are rejected, legacy long answers can be re-saved, deleted/ended boards keep their mask', async () => {
   const f = await fixture();
   assert.equal((await f.op('module.save', { type: 'quiz', title: 'x', answers: ['ok', 5] })).status, 400);

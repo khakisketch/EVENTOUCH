@@ -31,22 +31,30 @@ function createGate({ width = 1, limit = WAITING_LIMIT } = {}) {
   };
 }
 
+// What one request can break by itself: a value the code or the database cannot take. Anything else (no connection, a
+// timeout, a lock) is everybody's problem, and trying it again piece by piece would only keep them all waiting.
+const oneRequestsFault = (error) => error instanceof TypeError || error instanceof RangeError || /^(22|23|54)/.test(String(error?.code || ''));
+
 // Everything waiting for one key is handled together. `run(key, items)` returns one
-// `{ value }` or `{ error }` per item; if it throws, the whole batch gets that error.
+// `{ value }` or `{ error }` per item, and does all of it or nothing. If it throws, the whole batch gets that error,
+// unless one item broke it: then the batch is halved until that item fails alone and the others are saved.
 function createBatchQueue(run, { size = 100, limit = WAITING_LIMIT } = {}) {
   const lines = new Map();
+  async function settle(key, batch) {
+    try {
+      const outcomes = await run(key, batch.map((entry) => entry.item));
+      batch.forEach((entry, index) => (outcomes[index].error
+        ? entry.reject(outcomes[index].error) : entry.resolve(outcomes[index].value)));
+    } catch (error) {
+      if (batch.length === 1 || !oneRequestsFault(error)) return batch.forEach((entry) => entry.reject(error));
+      const half = batch.length >> 1;
+      await settle(key, batch.slice(0, half));
+      await settle(key, batch.slice(half));
+    }
+  }
   async function drain(key, line) {
     await new Promise((resolve) => setImmediate(resolve));
-    while (line.length) {
-      const batch = line.splice(0, size);
-      try {
-        const outcomes = await run(key, batch.map((entry) => entry.item));
-        batch.forEach((entry, index) => (outcomes[index].error
-          ? entry.reject(outcomes[index].error) : entry.resolve(outcomes[index].value)));
-      } catch (error) {
-        batch.forEach((entry) => entry.reject(error));
-      }
-    }
+    while (line.length) await settle(key, line.splice(0, size));
     lines.delete(key);
   }
   return function enqueue(key, item) {
@@ -63,4 +71,12 @@ function createBatchQueue(run, { size = 100, limit = WAITING_LIMIT } = {}) {
   };
 }
 
-module.exports = { createBatchQueue, createGate };
+// What the phones of one event send one at a time (a stamp, a question, a photo, their own details) shares one line, whoever
+// handles it. Operators never wait behind it.
+const guestGate = createGate({ width: 2 });
+
+// Desks, consoles and TVs have a line of their own per event. The event's row lets one of them work at a time anyway; forty
+// at once held every connection while they waited for it, and then they and the requests of all other events failed.
+const operatorGate = createGate({ width: 2 });
+
+module.exports = { createBatchQueue, createGate, guestGate, operatorGate };

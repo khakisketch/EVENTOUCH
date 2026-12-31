@@ -32,8 +32,6 @@ const FOUNDATION_FILES = [
   'console/console-ui/console-empty-state.module.css',
   'console/console-ui/status-pill.module.css',
   'console/console-ui/console-avatar.module.css',
-  'console/console-ui/stat-card.module.css',
-  'console/console-ui/list-row.module.css',
   'console/console-ui/count-tabs.module.css',
   'console/console-ui/console-skeleton.module.css',
 ];

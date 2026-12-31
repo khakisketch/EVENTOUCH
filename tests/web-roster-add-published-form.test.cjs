@@ -120,29 +120,26 @@ function render(props) {
   return parseHTML(`<html><body>${html}</body></html>`).document;
 }
 
-test('required questions are always shown and labelled; optional ones wait in one disclosure', () => {
+test('every question is on screen in form order, required ones marked (owner 2026-12-25: no fold)', () => {
   const ready = form.readRosterAddForm(workspace());
   const doc = render({ fields: ready.fields });
   const direct = [...doc.body.children].filter((node) => node.tagName === 'DIV').map((node) => node.querySelector('label').textContent.trim());
-  assert.deepEqual(direct, ['식사 선택', '안내 수신']);
+  assert.deepEqual(direct, ['식사 선택필수', '안내 수신필수', '요청 사항선택', '담당자 메일선택']);
   assert.ok(doc.querySelector('#participant-add-answer-meal').hasAttribute('required'));
   assert.ok(doc.querySelector('#participant-add-answer-agree').hasAttribute('required'));
-  assert.equal(doc.querySelector('label[for="participant-add-answer-meal"]').textContent.trim(), '식사 선택');
+  assert.equal(doc.querySelector('label[for="participant-add-answer-meal"]').textContent.trim(), '식사 선택필수', 'the mark is a word, never a colour or a star alone');
   const options = [...doc.querySelectorAll('#participant-add-answer-meal option')].map((node) => node.textContent);
   assert.deepEqual(options, ['선택하세요', '일반식', '채식']);
-  const details = doc.querySelector('details');
-  assert.ok(details, 'optional questions sit in a disclosure');
-  assert.match(details.querySelector('summary').textContent, /추가 항목 2개 \(선택\)/);
-  assert.equal(details.hasAttribute('open'), false);
-  assert.deepEqual([...details.querySelectorAll('label')].map((node) => node.textContent.trim()), ['요청 사항 (선택)', '담당자 메일 (선택)']);
+  assert.equal(doc.querySelector('details'), null, 'nothing is folded away');
   assert.equal(doc.querySelector('#participant-add-answer-mail2').getAttribute('type'), 'email');
   assert.equal(doc.querySelector('#participant-add-answer-notes').hasAttribute('required'), false);
 });
 
-test('an all-optional form adds one disclosure and an empty one adds nothing', () => {
+test('an all-optional form shows every question and an empty one adds nothing', () => {
   const optional = form.readRosterAddForm(workspace({ publishedFields: [...base, extra[2]], rosterExportFieldCount: base.length + 1 }));
   const doc = render({ fields: optional.fields });
-  assert.equal(doc.querySelectorAll('details').length, 1);
+  assert.equal(doc.querySelectorAll('details').length, 0);
+  assert.ok(doc.querySelector('#participant-add-answer-notes'));
   assert.equal(doc.querySelectorAll('input[required]').length, 0);
   const empty = form.readRosterAddForm({ rosterExportFieldsAvailable: true, rosterExportFieldCount: 0, publishedFields: [], publishedVersion: 0 });
   assert.equal(render({ fields: empty.fields }).body.innerHTML.trim(), '');
@@ -172,7 +169,7 @@ test('a new attempt freezes the published version and answers; a retry replays t
   assert.match(createFn.slice(0, build), /Object\.entries\(addDraft\.answers\)/);
   // The unavailable form blocks a new attempt and the missing required item is named.
   assert.match(createFn.slice(build), /addFormRead !== "ready" \|\| refreshing \|\| !form \|\| form\.kind !== "ready"/);
-  assert.match(createFn, /rosterAddMissing\(form, addDraft\)/);
+  assert.match(createFn, /rosterAddMissing\(form, \{ \.\.\.addDraft, hasCompany: addHasCompany === true \}\)/);
 });
 
 test('loss and retry semantics are unchanged; only a changed-form refusal clears the pending id', () => {
@@ -186,6 +183,23 @@ test('loss and retry semantics are unchanged; only a changed-form refusal clears
   assert.match(createFn, /pendingAddRef\.current\.fingerprint !== fingerprint/);
 });
 
+test('「소속이 있나요?」 comes before the details, except when the form always asks for a company or a sent request is unresolved', () => {
+  const { rosterAddCompany, rosterAddMissing } = load('lib/roster-add-form.ts');
+  const form = (required) => ({ kind: 'ready', version: 1, company: { label: '학교', required }, email: { label: '이메일', required: false }, fields: [] });
+  assert.equal(rosterAddCompany(form(false), null, false), 'ask');
+  assert.equal(rosterAddCompany({ kind: 'unavailable' }, null, false), 'ask', 'the question does not wait for the form');
+  assert.equal(rosterAddCompany(form(false), true, false), 'field');
+  assert.equal(rosterAddCompany(form(false), false, false), 'none');
+  for (const answer of [null, true, false]) assert.equal(rosterAddCompany(form(true), answer, false), 'field', 'a form that requires a company has no 「소속 없음」');
+  assert.equal(rosterAddCompany(form(false), null, true), 'field', 'an unresolved request shows what was sent instead of asking again');
+  assert.equal(rosterAddCompany(form(false), false, true), 'none');
+  const draft = { company: ' ', email: '', answers: {} };
+  assert.deepEqual(rosterAddMissing(form(false), { ...draft, hasCompany: true }), { id: 'company', label: '학교' }, '「소속 있음」 needs a company');
+  assert.equal(rosterAddMissing(form(false), { ...draft, hasCompany: false }), null);
+  // 「소속 없음」 sends an empty company: what was typed before is not sent behind the word 없음.
+  assert.match(listSource, /if \(!has\) setAddDraft\(\(draft\) => \(\{ \.\.\.draft, company: "" \}\)\)/);
+});
+
 test('the approved on-site handoff stays a button: no automatic entry or printing', () => {
   assert.match(createFn, /const addedOnsite = addDraft\.registrationType === "ONSITE" && state\.kind === "ready" && state\.eventStage\.toUpperCase\(\) === "LIVE"/);
   assert.match(createFn, /setNoticeEntry\(addedOnsite \? \{ id: addedId, notice: `\$\{added\}님을 등록했습니다\.` \} : null\)/);
@@ -193,8 +207,8 @@ test('the approved on-site handoff stays a button: no automatic entry or printin
 });
 
 test('the dialog keeps one primary and adds no new button', () => {
-  const dialog = listSource.slice(listSource.indexOf('title="참가자 추가"'), listSource.indexOf('title="그룹 지정"'));
-  assert.equal((dialog.match(/button-primary/g) || []).length, 1);
+  const dialog = listSource.slice(listSource.indexOf('title="참가자 추가"'), listSource.indexOf('<GroupSteps'));
+  assert.equal((dialog.match(/variant="primary"/g) || []).length, 1);
   const answers = fs.readFileSync(path.join(webRoot, 'app/console/events/[id]/participants/RosterAddAnswers.tsx'), 'utf8');
   assert.doesNotMatch(answers, /<button|ProductButton|button-secondary/);
   assert.match(dialog, /<RosterAddAnswers /);
@@ -207,8 +221,16 @@ test('the dialog says so when the saved form is newer than the published one, an
   assert.equal(rosterAddFormAhead({ publishedVersion: 5 }), false);
   assert.equal(rosterAddFormAhead({ formVersion: "7", publishedVersion: 5 }), false);
   assert.equal(rosterAddFormAhead({ formVersion: 3, publishedVersion: 0 }), false);
-  const dialog = listSource.slice(listSource.indexOf('title="참가자 추가"'), listSource.indexOf('title="그룹 지정"'));
+  const dialog = listSource.slice(listSource.indexOf('title="참가자 추가"'), listSource.indexOf('<GroupSteps'));
   assert.match(dialog, /state\.addFormAhead/);
-  assert.match(dialog, /신청 양식에 게시하지 않은 변경이 있습니다\. 신청 양식에서 게시하면 여기에도 반영됩니다\./);
+  assert.match(dialog, /양식 설정에서 바꾼 항목은 신청을 열면 여기에도 나옵니다\./);
   assert.match(dialog, /\/form`/);
+});
+
+test('등록 방식 comes after the published questions, followed by the unpublished-changes notice', () => {
+  const list = fs.readFileSync(path.join(webRoot, 'app/console/events/[id]/participants/ParticipantList.tsx'), 'utf8');
+  const answers = list.indexOf('<RosterAddAnswers fields=');
+  const type = list.indexOf('<ConsoleChoiceGroup id="participant-add-type"');
+  const notice = list.indexOf('양식 설정에서 바꾼 항목은 신청을 열면 여기에도 나옵니다');
+  assert.ok(answers > 0 && answers < type && type < notice);
 });

@@ -30,7 +30,7 @@ const css = Object.fromEntries(MODULES.map((name) => [name, read(`${name}.module
 const tokens = fs.readFileSync(path.join(WEB, 'app/tokens.css'), 'utf8');
 const TOKEN_NAMES = new Set([...tokens.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((match) => match[1]));
 // The palette variables (lib/event-palette paletteStyle and AttendeeSurface).
-const EV_VARS = new Set(['--ev-accent', '--ev-accent-strong', '--ev-accent-soft', '--ev-on-accent', '--ev-accent-ink', '--ev-ground', '--ev-ground-ink']);
+const EV_VARS = new Set(['--ev-accent', '--ev-accent-strong', '--ev-accent-soft', '--ev-on-accent', '--ev-accent-ink', '--ev-ground', '--ev-ground-ink', '--ev-keyboard']);
 
 function stripComments(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, '');

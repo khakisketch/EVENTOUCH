@@ -74,24 +74,6 @@ export function ShieldIcon({ className }: IconProps) {
   );
 }
 
-export function MapPinIcon({ className }: IconProps) {
-  return (
-    <svg className={cls(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      <path d="M12 21s6.500-5.700 6.500-11a6.500 6.500 0 0 0-13 0c0 5.300 6.500 11 6.500 11z" />
-      <circle cx="12" cy="10" r="2.300" />
-    </svg>
-  );
-}
-
-export function MegaphoneIcon({ className }: IconProps) {
-  return (
-    <svg className={cls(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      <path d="M4 10v4a1 1 0 0 0 1 1h2.500l7 4V5l-7 4H5a1 1 0 0 0-1 1z" />
-      <path d="M18 9.500a3.500 3.500 0 0 1 0 5" />
-    </svg>
-  );
-}
-
 export function SparkIcon({ className }: IconProps) {
   return (
     <svg className={cls(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">

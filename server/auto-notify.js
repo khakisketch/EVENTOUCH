@@ -13,10 +13,11 @@ const { anchorInstant, normalizeScheduleAnchor } = require('./message-schedule-a
 
 const KINDS = ['confirmed', 'reminder'];
 const REMINDER_WINDOW_MS = 30 * 60 * 1000; // 예정 시각 이후 이 시간 안에서만 만든다 (뒤늦은 소급 발송 금지).
-const PASS_RECIPIENT_LIMIT = 500;
-const NOTIFIED_LIMIT = 5000;
+const PASS_RECIPIENT_LIMIT = 500; // 참가 확정 안내: 한 번에 만드는 수. 남은 사람은 다음 분에 잇는다.
+const CAMPAIGN_RECIPIENT_LIMIT = 5000; // 손으로 보낼 때와 같은 한 건의 한도. 행사 전 안내는 이 크기로 나누어 모두에게 만든다.
 const SLOT_HISTORY_LIMIT = 20;
-const TITLES = { confirmed: '참가 확정 안내 (자동)', reminder: '행사 리마인드 (자동)' };
+// 긴 문자에서는 이 이름이 제목으로도 나간다: 「(자동)」이나 날짜를 붙이지 않는다(MS17). 자동으로 만든 것은 autoNotice로 가린다.
+const TITLES = { confirmed: '참가 확정 안내', reminder: '행사 전 안내' };
 
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
@@ -34,9 +35,9 @@ function stored(workspace) {
   return base;
 }
 
-// 안내 대상: 참가 확정이고 연락처가 있는 사람.
+// 안내 대상: 참가 확정이고 연락처가 있는 사람. 티켓이 취소된 사람이 하나라도 섞이면 보내기 직전의 확인이 모두를 막는다.
 function eligibleRecipient(person) {
-  return isRecord(person) && String(person.status || '').toUpperCase() === 'APPROVED' &&
+  return isRecord(person) && String(person.status || '').toUpperCase() === 'APPROVED' && person.revoked !== true && person.cancelled !== true &&
     typeof person.id === 'string' && person.id.length > 0 && person.id.length <= 120 &&
     String(person.phone || '').replace(/\D/g, '').length >= 9;
 }
@@ -68,7 +69,7 @@ function saveAutoNotify(ctx, input) {
   if (turningOn) {
     rule.enabledAt = ctx.now;
     // 켜는 순간 이미 확정된 사람에게 소급 발송하지 않는다.
-    if (kind === 'confirmed') state.notified.confirmed = [...new Set([...state.notified.confirmed, ...eligibleRecipients(ctx.workspace).map((person) => person.id)])].slice(-NOTIFIED_LIMIT);
+    if (kind === 'confirmed') state.notified.confirmed = [...new Set([...state.notified.confirmed, ...eligibleRecipients(ctx.workspace).map((person) => person.id)])];
   }
   if (!rule.enabled) rule.enabledAt = previous ? previous.enabledAt : null;
   state.rules[kind] = rule;
@@ -76,23 +77,47 @@ function saveAutoNotify(ctx, input) {
   return { body: { autoNotify: state } };
 }
 
-function buildCampaign({ kind, workspace, recipients, now, slot }) {
+// 받는 사람에 딸린 칸들: 만들 때와, 나가기 전에 명단에 다시 맞출 때 같은 모양이어야 한다.
+function addressedTo(people, status, now) {
   const { recipientRoutingVersion, recipientRoutingParts } = require('./commands/content-results');
-  const rule = stored(workspace).rules[kind];
-  const day = /^\d{4}-(\d{2})-(\d{2})/.exec(now);
-  const id = `auto-${kind}-${Date.parse(now) || Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
   return {
-    id,
-    title: `${TITLES[kind]}${day ? ` · ${Number(day[1])}/${Number(day[2])}` : ''}`,
-    body: rule.body,
-    channel: 'SMS',
-    recipientIds: recipients.map((person) => person.id),
-    recipientRoutingReviewVersion: 1,
-    recipientSnapshot: recipients.map((person) => ({
+    recipientIds: people.map((person) => person.id),
+    recipientSnapshot: people.map((person) => ({
       id: person.id, name: String(person.name || ''), phone: String(person.phone || ''),
       routingVersion: recipientRoutingVersion(person),
       routingStatus: recipientRoutingParts(person)[0], routingGroup: recipientRoutingParts(person)[1],
     })),
+    deliveries: people.map((person) => ({ participantId: person.id, name: String(person.name || ''), status, at: now })),
+  };
+}
+
+// 자동 안내는 운영자가 명단을 고르고 확인한 발송이 아니라 「지금 확정된 사람」에게 가는 안내다. 만든 뒤 나가기 전에 한 사람이
+// 취소하거나 번호를 고쳤다고 나머지까지 못 받지 않게, 아직 업체에 넘기지 않은 안내는 지금 명단에 다시 맞춘다.
+// 남는 사람이 없으면 그대로 둔다: 보내기 직전의 확인이 막고 이유를 적는다.
+function readdress(message, workspace, now) {
+  const { messageRecipientChangeCount } = require('./commands/content-results');
+  if (!isRecord(message) || !isRecord(message.autoNotice) || message.providerSubmission || message.providerGroupId || !Array.isArray(message.recipientIds)) return false;
+  if (!messageRecipientChangeCount(message, workspace)) return false;
+  const wanted = new Set(message.recipientIds);
+  const people = eligibleRecipients(workspace).filter((person) => wanted.delete(person.id));
+  if (!people.length) return false;
+  Object.assign(message, addressedTo(people, message.status === 'SENDING' ? 'SENDING' : 'WAITING', now));
+  // 빠진 사람에게는 아직 알리지 않았다: 다시 확정되면 새 안내를 받는다.
+  const notified = workspace.autoNotify?.notified;
+  if (message.autoNotice.kind === 'confirmed' && Array.isArray(notified?.confirmed)) notified.confirmed = notified.confirmed.filter((id) => !wanted.has(id));
+  return true;
+}
+
+function buildCampaign({ kind, workspace, recipients, now, slot }) {
+  const rule = stored(workspace).rules[kind];
+  const id = `auto-${kind}-${Date.parse(now) || Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  return {
+    id,
+    title: TITLES[kind],
+    body: rule.body,
+    channel: 'SMS',
+    recipientRoutingReviewVersion: 1,
+    ...addressedTo(recipients, 'WAITING', now),
     scheduled: now,
     scheduleMode: 'AUTO',
     autoScheduleIntent: 'confirmed-v1',
@@ -104,7 +129,6 @@ function buildCampaign({ kind, workspace, recipients, now, slot }) {
     at: now,
     cost: null,
     attempts: 0,
-    deliveries: recipients.map((person) => ({ participantId: person.id, name: String(person.name || ''), status: 'WAITING', at: now })),
   };
 }
 
@@ -112,7 +136,8 @@ function buildCampaign({ kind, workspace, recipients, now, slot }) {
 function materializeForEvent(workspace, event, { now, providerKind } = {}) {
   const { smsCharacterGuard, ticketLinkGuard } = require('./commands/content-results');
   const result = { created: [], issues: [], changed: false };
-  if (!isRecord(workspace) || !isRecord(event) || String(event.stage || '').toUpperCase() === 'ARCHIVED') return result;
+  // 마감했거나 보관한 행사에는 보내지 않는다(일찍 마감한 행사의 「내일 만나요」, 마감 뒤 명단을 고치다 나가는 「참가 확정」).
+  if (!isRecord(workspace) || !isRecord(event) || ['ENDED', 'ARCHIVED'].includes(String(event.stage || '').toUpperCase())) return result;
   if (!Array.isArray(workspace.messages)) return result;
   if (Object.hasOwn(workspace, 'audit') && !Array.isArray(workspace.audit)) return result;
   const state = stored(workspace);
@@ -134,7 +159,7 @@ function materializeForEvent(workspace, event, { now, providerKind } = {}) {
       if (state.reminderSlots.includes(slot)) continue;
       // 켜기 전에 이미 지난 시각은 만들지 않는다.
       if (rule.enabledAt && slotMs < Date.parse(rule.enabledAt)) continue;
-      recipients = eligibleRecipients(workspace).slice(0, PASS_RECIPIENT_LIMIT);
+      recipients = eligibleRecipients(workspace);
     }
     if (kind === 'reminder') {
       state.reminderSlots = [...state.reminderSlots, slot].slice(-SLOT_HISTORY_LIMIT);
@@ -142,22 +167,28 @@ function materializeForEvent(workspace, event, { now, providerKind } = {}) {
     }
     if (!recipients.length) continue;
 
-    const message = buildCampaign({ kind, workspace, recipients, now, slot });
-    // 작성 화면과 같은 확인: 통과하지 못하면 만들지 않고 규칙을 꺼서 운영자가 알 수 있게 한다.
-    const guard = ticketLinkGuard({ body: message.body, recipientSnapshot: message.recipientSnapshot }, workspace) ||
-      smsCharacterGuard(message, workspace, { event, providerKind });
+    const campaigns = [];
+    for (let from = 0; from < recipients.length; from += CAMPAIGN_RECIPIENT_LIMIT) {
+      campaigns.push(buildCampaign({ kind, workspace, recipients: recipients.slice(from, from + CAMPAIGN_RECIPIENT_LIMIT), now, slot }));
+    }
+    // 작성 화면과 같은 확인: 하나라도 통과하지 못하면 만들지 않고 규칙을 꺼서 운영자가 알 수 있게 한다.
+    const guard = campaigns.map((message) => ticketLinkGuard({ body: message.body, recipientSnapshot: message.recipientSnapshot }, workspace) ||
+      smsCharacterGuard(message, workspace, { event, providerKind })).find(Boolean);
     if (guard) {
       state.rules[kind] = { ...rule, enabled: false, issue: { reason: String(guard.reason || 'GUARD'), at: now } };
       result.issues.push({ kind, reason: String(guard.reason || 'GUARD') });
       changed = true;
       continue;
     }
-    workspace.messages.unshift(message);
-    if (kind === 'confirmed') state.notified.confirmed = [...state.notified.confirmed, ...recipients.map((person) => person.id)].slice(-NOTIFIED_LIMIT);
+    // 알린 사람은 모두 적어 둔다: 오래된 순서로 버리면 버린 사람에게 다시 나간다.
+    if (kind === 'confirmed') state.notified.confirmed = [...state.notified.confirmed, ...recipients.map((person) => person.id)];
     if (!Array.isArray(workspace.audit)) workspace.audit = [];
-    workspace.audit.unshift({ id: `auto-notify-${message.id}`, type: 'autoNotify.create', actor: 'maintenance', at: now,
-      detail: `${message.title} · ${recipients.length}명`, eventId: String(event.id || ''), maintenance: true });
-    result.created.push({ kind, messageId: message.id, recipients: recipients.length });
+    for (const message of campaigns) {
+      workspace.messages.unshift(message);
+      workspace.audit.unshift({ id: `auto-notify-${message.id}`, type: 'autoNotify.create', actor: 'maintenance', at: now,
+        detail: `${message.title} · ${message.recipientIds.length}명`, eventId: String(event.id || ''), maintenance: true });
+      result.created.push({ kind, messageId: message.id, recipients: message.recipientIds.length });
+    }
     changed = true;
   }
   if (changed) workspace.autoNotify = state;
@@ -166,13 +197,15 @@ function materializeForEvent(workspace, event, { now, providerKind } = {}) {
 }
 
 // 서버 루프용: 켜진 규칙이 있는 행사만 훑어 캠페인을 만든다. 발송은 하지 않는다.
-async function materializeAutoNotices(database, { now, limit = 50, providerKind } = {}) {
+// 꺼 둔 규칙과 끝난 행사는 여기서 뺀다: 수를 잘라 읽으면 그런 행사가 자리를 차지해 뒤의 행사가 안내를 받지 못한다.
+async function materializeAutoNotices(database, { now, providerKind } = {}) {
   const tenancy = require('./tenancy');
   const candidates = await database.query(
     `SELECT e.id FROM events e JOIN event_workspaces w ON w.event_id = e.id
-     WHERE e.org_id = $1 AND jsonb_typeof(w.payload->'autoNotify'->'rules') = 'object'
-     ORDER BY e.id LIMIT $2`,
-    [tenancy.LEGACY_ORG_ID, Math.max(1, Math.min(Number(limit) || 50, 500))]
+     WHERE e.org_id = $1 AND upper(COALESCE(e.payload->>'stage', '')) NOT IN ('ENDED', 'ARCHIVED')
+       AND 'true' IN (w.payload->'autoNotify'->'rules'->'confirmed'->>'enabled', w.payload->'autoNotify'->'rules'->'reminder'->>'enabled')
+     ORDER BY e.id`,
+    [tenancy.LEGACY_ORG_ID]
   );
   const summary = { events: 0, created: 0, issues: 0 };
   for (const row of candidates.rows || []) {
@@ -204,4 +237,4 @@ async function materializeAutoNotices(database, { now, limit = 50, providerKind 
   return summary;
 }
 
-module.exports = { KINDS, REMINDER_WINDOW_MS, eligibleRecipient, materializeAutoNotices, materializeForEvent, saveAutoNotify, stored };
+module.exports = { KINDS, REMINDER_WINDOW_MS, eligibleRecipient, materializeAutoNotices, materializeForEvent, readdress, saveAutoNotify, stored };

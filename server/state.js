@@ -1,10 +1,13 @@
 'use strict';
 
 const { clearCopiedPublication } = require('./content-publication');
+const { ROW_MARK } = require('./shared-row');
+const { WITHOUT_LOG, WITH_RECENT_LOG } = require('./workspace-columns');
 
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { publicWorkspace } = require('./public-events');
+const { enteredTagline } = require('./page-intro');
 const { isCalendarDate, toCapacityNumber, isSafeIntegerCapacity } = require('./validation');
 const { ticketReviewState } = require('./ticket-lifetime');
 const { attendanceNeedsReview, indexLatestChecks } = require('../apps/web/lib/attendance-state.cjs');
@@ -15,10 +18,12 @@ const { reconciliationIndex } = require('./attendance-reconciliation');
 const { operatorMessageLookup } = require('./message-provider-lookup');
 const { cancellationConflictFingerprint, cancellationConflictIndex } = require('./cancellation-conflict-review');
 const { reportSourceAvailability } = require('./report-source-availability');
+const { ownMode, boothVisitorStats } = require('./booth-modes');
 const { quizRanking } = require('./quiz-score');
 const { attendanceSourceAvailability } = require('./attendance-source-availability');
 const { archivePreconditions } = require('./archive-preconditions');
 const { consentTemplate, LEGACY_DEFAULT_CONSENT_TEXT } = require('./consent-template');
+const { cut } = require('./stored-text.mts');
 
 const ROLES = new Set(['AGENCY', 'MANAGER', 'STAFF']);
 // Mirrors the console's permission vocabulary so a stored grant can never be
@@ -29,7 +34,7 @@ const ARRAY_FIELDS = [
   'participants', 'fields', 'publishedFields', 'notices', 'program', 'groups', 'desks', 'booths',
   'assignments', 'checks', 'arrivals', 'visits', 'modules', 'responses', 'questions', 'photos', 'posts',
   'messages', 'reports', 'payments', 'rewards', 'audit', 'evidencePhotos',
-  'luckyNumbers', 'rouletteResults', 'teams', 'votes', 'drawPrograms', 'screens',
+  'luckyNumbers', 'rouletteResults', 'roulettes', 'teams', 'votes', 'drawPrograms', 'screens',
 ];
 function object(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -106,13 +111,15 @@ function emptyWorkspace() {
     // as before — see normalizeWorkspace, which maps absent keys to null.
     voteConfig: { pickCount: 5, status: 'CLOSED', resultsPublished: false },
     rouletteConfig: { prizes: [], status: 'CLOSED', startsAt: null, endsAt: null },
+    // 더 만든 룰렛(server/roulette-wheels.js). 새 행사에 복제하지 않는다.
+    roulettes: [],
     luckyConfig: { min: 1, max: 900 },
     drawPrograms: [],
     display: { type: 'idle', moduleId: null },
     // 독립 스크린(설정만. 주소 토큰은 display_screen_tokens에 해시로만 있다). 새 행사에 복제하지 않는다.
     screens: [],
     screenPublic: { name: 'none', company: false, confirmedAt: null, confirmedBy: null, revision: 0 },
-    branding: { tagline: '행사 안내를 확인하세요.', logo: null, keyvisual: null },
+    branding: { tagline: '', logo: null, keyvisual: null },
     stampMode: 'STAFF',
     allowReentry: true,
     price: 0,
@@ -183,12 +190,12 @@ function staffEvent(event) {
 function normalizeWorkspace(value) {
   const source = object(value);
   const defaults = emptyWorkspace();
-  const workspace = { ...defaults, ...copy(source) };
+  const workspace = { ...defaults, ...copy(source) }; // one copy of everything: a big event takes 30 ms each time
   // A stored workspace that never had consentText keeps the historical text,
   // never the new template: consent history must not change silently.
   if (!Object.hasOwn(source, 'consentText')) workspace.consentText = LEGACY_DEFAULT_CONSENT_TEXT;
   for (const key of ARRAY_FIELDS) {
-    workspace[key] = Array.isArray(source[key]) ? copy(source[key]) : copy(defaults[key]);
+    if (!Array.isArray(source[key])) workspace[key] = copy(defaults[key]);
   }
   // Absent capability config means "never configured" (a row stored before
   // the keys existed): keep it null so legacy behavior is preserved in
@@ -197,7 +204,7 @@ function normalizeWorkspace(value) {
     if (!Object.hasOwn(source, key)) workspace[key] = null;
   }
   workspace.venue = { ...defaults.venue, ...object(source.venue) };
-  workspace.branding = { ...defaults.branding, ...object(source.branding) };
+  workspace.branding = { ...defaults.branding, ...object(source.branding), tagline: enteredTagline(source.branding) };
   workspace.display = { ...defaults.display, ...object(source.display) };
   workspace.boothMap = { draft: null, published: null, ...object(source.boothMap) };
   workspace.screenPublic = { ...defaults.screenPublic, ...object(source.screenPublic) };
@@ -208,7 +215,7 @@ function normalizeWorkspace(value) {
 // defaults over unrelated malformed or missing legacy data. Reject a write
 // that would itself replace a malformed collection; never silently repair it.
 function workspaceChangesForSave(raw, before, after) {
-  const names = { participants: '참가자 명단을', notices: '공지를', desks: '현장 데스크를', audit: '행사 활동 기록을', venue: '행사 장소를' };
+  const names = { participants: '참가자 명단을', notices: '공지를', desks: '출입구를', audit: '행사 활동 기록을', venue: '행사 장소를' };
   const invalid = (field) => Object.assign(
     new Error(`${names[field] || '행사 기록을'} 확인할 수 없어 저장하지 못했습니다. 화면을 새로 고친 뒤에도 같으면 조직 관리자에게 문의하세요.`),
     { status: 409, code: 'WORKSPACE_DATA_UNAVAILABLE', field },
@@ -299,6 +306,8 @@ function operatorWorkspaceProjection(workspace, rawWorkspace, event) {
     // Who started it is the audit trail's business, not the console card's.
     ...(Object.hasOwn(raw, 'drawSpin') ? { drawSpin: operatorDrawSpin(raw, Date.now()) } : {}),
     boothVisitsAvailable: !Object.hasOwn(raw, 'visits') || Array.isArray(raw.visits),
+    // Distinct participants who visited a booth (uncorrected visits), overall and per booth id.
+    boothVisitors: boothVisitorStats(workspace),
     // Normalization preserves the legacy absent-as-empty behavior. Expose
     // explicit corruption separately so cancellation cannot review it as zero.
     paymentReviewAvailable: !Object.hasOwn(object(rawWorkspace), 'payments') || Array.isArray(object(rawWorkspace).payments),
@@ -315,7 +324,7 @@ function operatorWorkspaceProjection(workspace, rawWorkspace, event) {
       if (!booth || typeof booth !== 'object' || Array.isArray(booth)) return booth;
       return { ...booth, name: text(booth.name), zone: text(booth.zone), status: text(booth.status) || 'WAITING',
         capacity: Number(booth.capacity) || 0, limit: Number(booth.limit) || 1,
-        used: Math.max(0, Number(booth.used) || 0), startsAt: operatorBoothTime(booth.startsAt), endsAt: operatorBoothTime(booth.endsAt) };
+        authMode: ownMode(booth), used: Math.max(0, Number(booth.used) || 0), startsAt: operatorBoothTime(booth.startsAt), endsAt: operatorBoothTime(booth.endsAt) };
     }),
     // Mirror question.manage's guard for old rows without modifying stored
     // data. Explicit fields also let clients reject truncated HTTP results.
@@ -486,7 +495,10 @@ function createState(database, { env = process.env } = {}) {
   // disconnected until an explicit per-org credential story ships.
   function integrationsForOrg(orgId) {
     const { LEGACY_ORG_ID } = require('./tenancy');
-    if (String(orgId) === String(LEGACY_ORG_ID)) return require('./messaging').activeMessagingState(env);
+    if (String(orgId) === String(LEGACY_ORG_ID)) {
+      const { alimtalkChannel, ...shown } = require('./messaging').activeMessagingState(env);
+      return shown;
+    }
     return { connected: false, sender: null, orgIsolated: true };
   }
 
@@ -502,7 +514,7 @@ function createState(database, { env = process.env } = {}) {
     const start = String(input.start || '').trim();
     const end = String(input.end || '').trim();
     const capacity = toCapacityNumber(input.capacity);
-    const clientId = input.clientId == null || input.clientId === '' ? null : String(input.clientId).trim();
+    const clientId = String(input.clientId ?? '').trim() || null;
     if (!name || name.length > 100) throw rejected(400, '행사명을 1~100자로 입력하세요', 'name');
     if (!/^[a-z0-9][a-z0-9-]{0,49}$/.test(slug)) throw rejected(400, '행사 주소 코드를 확인하세요', 'slug');
     if (!isCalendarDate(eventDate)) throw rejected(400, '행사 날짜 형식이 올바르지 않습니다', 'date');
@@ -558,7 +570,7 @@ function createState(database, { env = process.env } = {}) {
           try {
             await requireClientInOrg(client, clientId, org.orgId);
           } catch (error) {
-            if (error && error.code === 'ORGANIZATION_CONTEXT_CHANGED') throw error;
+            if (!error.status || error.code === 'ORGANIZATION_CONTEXT_CHANGED') throw error; // without a status the database failed
             throw rejected(400, '고객사를 확인하세요', 'clientId');
           }
         }
@@ -660,7 +672,7 @@ function createState(database, { env = process.env } = {}) {
         try {
           await requireEventInOrg(client, sourceId, org.orgId);
         } catch (error) {
-          if (error && error.code === 'ORGANIZATION_CONTEXT_CHANGED') throw error;
+          if (!error.status || error.code === 'ORGANIZATION_CONTEXT_CHANGED') throw error; // without a status the database failed
           throw rejected(404, '행사를 찾을 수 없습니다');
         }
         const sourceResult = await client.query(
@@ -673,7 +685,7 @@ function createState(database, { env = process.env } = {}) {
         const source = normalizeEvent(sourceResult.rows[0]);
         const sourceWorkspace = normalizeWorkspace(sourceResult.rows[0].workspace_payload);
 
-        const name = request.name || `${source.name} (복사)`.slice(0, 100);
+        const name = request.name || cut(`${source.name} (복사)`, 100);
         const slugBase = String(source.slug).slice(0, 45).replace(/-+$/, '');
         const slug = request.slug || `${slugBase}-copy`;
         const eventDate = request.date || source.date;
@@ -742,7 +754,7 @@ function createState(database, { env = process.env } = {}) {
     const email = String(input.email || '').trim();
     if (!name || name.length > 80) throw rejected(400, '고객사명을 1~80자로 입력하세요', 'name');
     if (contact.length > 60) throw rejected(400, '담당자 이름을 60자 이내로 입력하세요', 'contact');
-    if (email && (!/^\S+@\S+\.\S+$/.test(email) || email.length > 120)) {
+    if (email && (email.length > 120 || !/^\S+@\S+\.\S+$/.test(email))) { // the length first: the pattern is slow on a long text
       throw rejected(400, '담당자 이메일 형식을 확인하세요', 'email');
     }
     if (requestedId.length > 160) throw rejected(400, '고객사를 확인하세요', 'id');
@@ -784,7 +796,7 @@ function createState(database, { env = process.env } = {}) {
         try {
           await requireClient(client, requestedId, org.orgId);
         } catch (error) {
-          if (error && error.code === 'ORGANIZATION_CONTEXT_CHANGED') throw error;
+          if (!error.status || error.code === 'ORGANIZATION_CONTEXT_CHANGED') throw error; // without a status the database failed
           throw rejected(404, '고객사를 찾을 수 없습니다');
         }
       }
@@ -931,7 +943,7 @@ function createState(database, { env = process.env } = {}) {
       try {
         await requireAssignEvent(client, String(eventId || ''), org.orgId);
       } catch (error) {
-        if (error && error.code === 'ORGANIZATION_CONTEXT_CHANGED') throw error;
+        if (!error.status || error.code === 'ORGANIZATION_CONTEXT_CHANGED') throw error; // without a status the database failed
         throw rejected(404, '행사를 찾을 수 없습니다');
       }
 
@@ -1002,21 +1014,21 @@ function createState(database, { env = process.env } = {}) {
       let eventValues = [];
       if (actor.role === 'AGENCY') {
         eventQuery = `SELECT e.id, e.slug, e.client_id, e.org_id, e.payload, e.revision, e.created_at,
-                             w.payload AS workspace_payload, w.revision AS workspace_revision
+                             ${WITH_RECENT_LOG} AS workspace_payload, w.revision AS workspace_revision
                       FROM events e LEFT JOIN event_workspaces w ON w.event_id = e.id
                       WHERE e.org_id = $1
                       ORDER BY e.created_at, e.id`;
         eventValues = [org.orgId];
       } else if (actor.role === 'MANAGER') {
         eventQuery = `SELECT DISTINCT e.id, e.slug, e.client_id, e.org_id, e.payload, e.revision, e.created_at,
-                             w.payload AS workspace_payload, w.revision AS workspace_revision
+                             ${WITH_RECENT_LOG} AS workspace_payload, w.revision AS workspace_revision
                       FROM events e JOIN memberships m ON m.event_id = e.id
                       LEFT JOIN event_workspaces w ON w.event_id = e.id
                       WHERE m.account_id = $1 AND e.org_id = $2 ORDER BY e.created_at, e.id`;
         eventValues = [actor.id, org.orgId];
       } else {
         eventQuery = `SELECT DISTINCT e.id, e.slug, e.client_id, e.org_id, e.payload, e.revision, e.created_at,
-                             w.payload AS workspace_payload, w.revision AS workspace_revision
+                             ${WITH_RECENT_LOG} AS workspace_payload, w.revision AS workspace_revision
                       FROM events e JOIN staff_assignments a ON a.event_id = e.id
                       LEFT JOIN event_workspaces w ON w.event_id = e.id
                       WHERE a.account_id = $1 AND a.active = true AND e.org_id = $2 ORDER BY e.created_at, e.id`;
@@ -1259,6 +1271,12 @@ function createState(database, { env = process.env } = {}) {
   //   the shell keeps seeing the same permission signals, only the workspace
   //   weight is gone. Freshness matches bootstrap: READ ONLY transaction,
   //   `cache-control: no-store` (set by the route layer).
+  //
+  // Every open console reads this list again after each change, and extracting takes 3 ms per event with 300 people. What
+  // was extracted is kept with the version it came from, so only events that changed since are read again. Which events
+  // an account sees is asked every time. The kept rows are shared: nobody may change them.
+  const summaries = new Map();
+  const MAX_SUMMARIES = 1000;
   async function loadDirectory(account) {
     const accountId = account && typeof account.id === 'string' ? account.id.trim() : '';
     if (!accountId) throw denied();
@@ -1298,16 +1316,24 @@ function createState(database, { env = process.env } = {}) {
       if (actor.role === 'AGENCY' || eventIds.length) {
         const filter = actor.role === 'AGENCY' ? 'WHERE e.org_id = $1' : 'WHERE e.id = ANY($1::text[]) AND e.org_id = $2';
         const values = actor.role === 'AGENCY' ? [org.orgId] : [eventIds, org.orgId];
-        summaryRows = (await client.query(
-          `SELECT e.id, e.slug, e.client_id, e.payload, e.revision,
+        const current = (await client.query(
+          `SELECT e.id, ${ROW_MARK} AS mark FROM events e LEFT JOIN event_workspaces w ON w.event_id = e.id
+           ${filter} ORDER BY e.created_at, e.id`,
+          values
+        )).rows;
+        const rows = new Map();
+        for (const { id, mark } of current) if (summaries.get(id)?.mark === mark) rows.set(id, summaries.get(id));
+        const changed = current.filter(({ id }) => !rows.has(id)).map(({ id }) => id);
+        const read = changed.length ? (await client.query(
+          `SELECT e.id, e.slug, e.client_id, e.payload, e.revision, ${ROW_MARK} AS mark,
                   w.revision AS workspace_revision,
-                  NULLIF(w.payload->'venue'->>'name', '') AS venue,
-                  CASE WHEN jsonb_typeof(COALESCE(w.payload->'participants', '[]'::jsonb)) = 'array'
-                       THEN (SELECT COUNT(*) FROM jsonb_array_elements(COALESCE(w.payload->'participants', '[]'::jsonb)) AS p
+                  NULLIF(doc.payload->'venue'->>'name', '') AS venue,
+                  CASE WHEN jsonb_typeof(COALESCE(doc.payload->'participants', '[]'::jsonb)) = 'array'
+                       THEN (SELECT COUNT(*) FROM jsonb_array_elements(COALESCE(doc.payload->'participants', '[]'::jsonb)) AS p
                              WHERE p->>'status' = 'PENDING')
                        ELSE 0 END::int AS pending,
-                  CASE WHEN jsonb_typeof(COALESCE(w.payload->'messages', '[]'::jsonb)) = 'array'
-                       THEN (SELECT COUNT(*) FROM jsonb_array_elements(COALESCE(w.payload->'messages', '[]'::jsonb)) AS m
+                  CASE WHEN jsonb_typeof(COALESCE(doc.payload->'messages', '[]'::jsonb)) = 'array'
+                       THEN (SELECT COUNT(*) FROM jsonb_array_elements(COALESCE(doc.payload->'messages', '[]'::jsonb)) AS m
                              WHERE m->>'status' IN ('FAILED', 'PARTIAL', 'NEEDS_CONNECTION')
                                 OR m->'submissionUnconfirmed' = 'true'::jsonb
                                 OR m->'genericSubmissionUnconfirmed' = 'true'::jsonb
@@ -1317,24 +1343,28 @@ function createState(database, { env = process.env } = {}) {
                                 OR (m->>'status' = 'SENDING'
                                     AND m->'deliveries' @> '[{"resultMatchUnconfirmed":true}]'::jsonb))
                         ELSE 0 END::int AS attention,
-                   CASE WHEN jsonb_typeof(COALESCE(w.payload->'messages', '[]'::jsonb)) = 'array'
-                        THEN ARRAY(SELECT m->>'scheduled' FROM jsonb_array_elements(COALESCE(w.payload->'messages', '[]'::jsonb)) AS m
+                   CASE WHEN jsonb_typeof(COALESCE(doc.payload->'messages', '[]'::jsonb)) = 'array'
+                        THEN ARRAY(SELECT m->>'scheduled' FROM jsonb_array_elements(COALESCE(doc.payload->'messages', '[]'::jsonb)) AS m
                                    WHERE m->>'status' = 'SCHEDULED')
                         ELSE ARRAY[]::text[] END AS scheduled_times,
                   (SELECT ARRAY[MIN(p->>'date'), MAX(p->>'date')]
                    FROM jsonb_array_elements(program.items) AS p
                    WHERE jsonb_typeof(p) = 'object' AND p->'published' = 'true'::jsonb
                      AND p->>'date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') AS schedule_range,
-                  w.payload->'pageExperience'->>'publishedAt' AS published_at,
-                  w.payload->'pageExperience'->'published'->'homeStyle'->>'backgroundColor' AS theme_color
+                  doc.payload->'pageExperience'->>'publishedAt' AS published_at,
+                  doc.payload->'pageExperience'->'published'->'homeStyle'->>'backgroundColor' AS theme_color
            FROM events e LEFT JOIN event_workspaces w ON w.event_id = e.id
+           -- Unpacked once per event (OFFSET 0 keeps it apart); reading from w.payload would unpack it for every column.
+           LEFT JOIN LATERAL (SELECT ${WITHOUT_LOG} AS payload OFFSET 0) AS doc ON true
            LEFT JOIN LATERAL (
-             SELECT CASE WHEN jsonb_typeof(w.payload->'program') = 'array' THEN w.payload->'program' ELSE '[]'::jsonb END AS items
+             SELECT CASE WHEN jsonb_typeof(doc.payload->'program') = 'array' THEN doc.payload->'program' ELSE '[]'::jsonb END AS items
            ) AS program ON true
-           ${filter}
-           ORDER BY e.created_at, e.id`,
-          values
-        )).rows;
+           WHERE e.id = ANY($1::text[])`,
+          [changed]
+        )).rows : [];
+        for (const row of read) { rows.set(row.id, row); summaries.delete(row.id); summaries.set(row.id, row); }
+        for (const id of summaries.keys()) { if (summaries.size <= MAX_SUMMARIES) break; summaries.delete(id); }
+        summaryRows = current.map(({ id }) => rows.get(id)).filter(Boolean);
       }
 
       const { explicitScheduleInstant } = require('./commands/content-results');
@@ -1579,7 +1609,7 @@ function createState(database, { env = process.env } = {}) {
 
       const eventResult = await client.query(
         `SELECT e.id, e.slug, e.client_id, e.org_id, e.payload, e.revision,
-                w.payload AS workspace_payload, w.revision AS workspace_revision
+                ${WITH_RECENT_LOG} AS workspace_payload, w.revision AS workspace_revision
          FROM events e LEFT JOIN event_workspaces w ON w.event_id = e.id
          WHERE e.id = $1 LIMIT 1`,
         [targetId]

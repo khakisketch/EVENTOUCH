@@ -125,19 +125,18 @@ test('boundaries helper asserts focus on every expansion, including detachment',
 
 test('boundaries helper pins stable workspace markers, not styling', () => {
   for (const marker of [
-    '#evidence-photo-sections',
-    '현장 사진 구간 선택',
-    '공간구성',
-    'evidence-photo-',
-    '#history-heading',
+    '[data-section="SPACE"]',
+    '공간 구성',
+    '[data-photo]',
+    '[data-sent-history]',
     'campaign-history-more',
     'data-history-row',
     '#program-title',
     '#program-options',
     'module-title-',
-    '프로그램 만들기',
+    '[data-create-event]',
     '더 보기',
-    '이전 발송 더 보기',
+    '이전 내역 더 보기',
   ]) {
     assert.ok(source.includes(marker), `missing workspace marker ${marker}`);
   }

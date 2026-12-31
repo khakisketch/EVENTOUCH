@@ -1,0 +1,348 @@
+/* 부스 설정(시안 13·14·15)에만 있는 것. 창의 틀과 버튼은 step-dialog가 갖는다. */
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  word-break: keep-all;
+}
+
+.table th,
+.table td {
+  padding: var(--s2) var(--s4) var(--s2) 0;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.table thead th {
+  block-size: 42px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+}
+
+.table tbody tr {
+  block-size: 60px;
+}
+
+.table b,
+.table small {
+  display: block;
+  line-height: 1.4;
+}
+
+.table b {
+  font-weight: var(--fw-strong);
+}
+
+.table small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-regular);
+}
+
+.table .alert {
+  color: var(--danger);
+  font-weight: var(--fw-strong);
+}
+
+.name {
+  min-inline-size: 180px;
+  overflow-wrap: anywhere;
+}
+
+.visits {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.visitWord {
+  display: none;
+}
+
+.actions {
+  inline-size: 1%;
+}
+
+.table .actions {
+  padding-inline-end: 0;
+}
+
+.actions > div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s1);
+}
+
+.actions a,
+.actions button {
+  white-space: nowrap;
+}
+
+.actions a {
+  font-size: var(--text-sm);
+}
+
+/* 휴대폰: 줄마다 이름과 상태, 그 아래 인증 방식·방문 수, 오른쪽 아래에 버튼. */
+@media (max-width: 760px) {
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  .table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--s1) var(--s3);
+    block-size: auto;
+    padding-block: var(--s3);
+    border-block-end: 1px solid var(--line);
+  }
+
+  .table tbody th,
+  .table tbody td {
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .table .state {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+
+  .table .mode,
+  .table .visits {
+    grid-column: 1;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+
+  .table .visits small {
+    display: inline;
+    margin-inline-start: var(--s2);
+  }
+
+  .visitWord {
+    display: inline;
+  }
+
+  .table .actions {
+    grid-area: 2 / 2 / span 2;
+    inline-size: auto;
+  }
+}
+
+/* 부스 지도: 왼쪽 그림, 오른쪽 목록. */
+.mapPage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 350px);
+  align-items: start;
+  gap: var(--s5);
+}
+
+.mapBox {
+  display: grid;
+  place-items: center;
+  min-block-size: 320px;
+  padding: var(--s4);
+  border-radius: var(--r-card);
+  background: var(--chip-neutral);
+}
+
+.map {
+  position: relative;
+  justify-self: center;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+}
+
+.map[data-tap] {
+  cursor: crosshair;
+}
+
+.map img {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: min(62dvh, 600px);
+  border-radius: var(--r-ctl);
+  user-select: none;
+}
+
+/* 창 안에서는 가로·세로 칸과 버튼까지 한눈에 보이게 그림을 조금 낮춘다. */
+.map[data-tap] img {
+  max-block-size: min(46dvh, 520px);
+  outline: 1px solid var(--line);
+}
+
+.pin {
+  display: grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-md);
+  font-style: normal;
+  font-weight: var(--fw-heavy);
+  font-variant-numeric: tabular-nums;
+}
+
+.pin[data-off] {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.pin[data-now] {
+  background: var(--brand-hover);
+}
+
+.map .pin {
+  position: absolute;
+  margin: -17px;
+  box-shadow: 0 0 0 2px var(--paper);
+  pointer-events: none;
+}
+
+.axes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4);
+}
+
+/* 완주 경품. */
+.goal {
+  display: grid;
+  gap: var(--s5);
+  max-inline-size: 640px;
+  word-break: keep-all;
+}
+
+.goalSwitch {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding-block-end: var(--s5);
+  border-block-end: 1px solid var(--line);
+}
+
+.goalSwitch > div {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.goalSwitch b,
+.goalSwitch > span {
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+}
+
+.goalSwitch small,
+.box small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.goalPair {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--s3);
+}
+
+.box {
+  display: grid;
+  align-content: start;
+  gap: var(--s1);
+}
+
+.box:not([data-wide]) .boxLine {
+  max-inline-size: 200px;
+}
+
+.box label {
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+}
+
+.boxLine {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-block-size: 48px;
+  padding-inline: var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+}
+
+.boxLine:focus-within {
+  border-color: var(--ink);
+  outline: 2px solid var(--ink);
+  outline-offset: -1px;
+}
+
+.boxLine input {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--text-md);
+  outline: none;
+}
+
+.boxLine > span {
+  color: var(--muted);
+}
+
+.goalError {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+}
+
+.goalEnd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s4);
+}
+
+@media (max-width: 900px) {
+  .mapPage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mapBox {
+    min-block-size: 0;
+    padding: var(--s2);
+  }
+}
+
+@media (max-width: 640px) {
+  .goalPair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 작은 칸을 누를 때 화면이 확대되지 않는 크기. */
+  .boxLine input {
+    font-size: var(--text-lg);
+  }
+
+  .goalEnd button {
+    flex: 1;
+  }
+}

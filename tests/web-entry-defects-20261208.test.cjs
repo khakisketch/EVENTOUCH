@@ -10,11 +10,6 @@ const path = require('node:path');
 const app = path.join(__dirname, '../apps/web/app');
 const read = (file) => fs.readFileSync(path.join(app, file), 'utf8');
 
-test('E-02: whatever the create form renders before its columns spans the full row', () => {
-  const css = read('console/console-home.module.css');
-  assert.match(css, /\.createForm:has\(> \.createSummary\) > :not\(\.createMain, \.createSummary\) \{\s*grid-column: 1 \/ -1;/u);
-});
-
 test('E-06/07/26: the recovery email is the login screen\'s native labelled input, with no English required marker', () => {
   const form = read('recover/RecoverForm.tsx');
   assert.doesNotMatch(form, /labelMode="astryx"/u);

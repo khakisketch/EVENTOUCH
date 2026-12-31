@@ -22,6 +22,10 @@ function createDatabase({ connectionString, PoolClass = Pool, ClientClass = Clie
       const code = error && error.code ? ` (${error.code})` : '';
       process.stderr.write(`[eventouch] idle PostgreSQL connection error${code}\n`);
     });
+    // 풀은 연결을 빌려주는 순간 제 청취자를 떼고, 빌린 쪽은 한 박자 뒤(await)에야 제 것을 붙인다. 사람이 몰려 연결을 기다리는 동안
+    // PostgreSQL이 다시 시작되면 바로 그 사이에 끊김이 도착해 듣는 이가 없고, 그러면 서버가 통째로 꺼진다. 그래서 연결마다 늘 하나를 둔다.
+    // 끊긴 연결의 다음 질의는 실패로 끝나므로 숨겨지는 오류는 없다.
+    pool.on('connect', (client) => { client.on('error', () => {}); });
   }
 
   const database = {
@@ -41,7 +45,8 @@ function createDatabase({ connectionString, PoolClass = Pool, ClientClass = Clie
       // an unconfirmed failure, never a business refusal.
       let cause = null;
       const lostSession = (error) => { cause = cause || error; };
-      const canceledStatement = (error) => { if (error && error.code === STATEMENT_CANCELED) lostSession(error); };
+      // FATAL ends the session (PostgreSQL restarting, for example): the same holds for it.
+      const canceledStatement = (error) => { if (error && (error.code === STATEMENT_CANCELED || error.severity === 'FATAL')) lostSession(error); };
       // pg emits an error on a checked-out client when the server ends the
       // session (idle-in-transaction limit); unheard, it would end the process.
       client.on?.('error', lostSession);

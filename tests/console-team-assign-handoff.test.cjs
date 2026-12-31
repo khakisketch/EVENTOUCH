@@ -13,7 +13,6 @@ const path = require('node:path');
 const WEB = path.join(__dirname, '..', 'apps', 'web');
 const read = (rel) => fs.readFileSync(path.join(WEB, rel), 'utf8');
 const TEAM = 'app/console/team/TeamWorkspace.tsx';
-const OPS = 'app/console/events/[id]/operations/OperationsWorkspace.tsx';
 
 let handoff = null;
 before(async () => {
@@ -127,58 +126,13 @@ test('team parses the server stage and offers staged, sorted options', () => {
   assert.doesNotMatch(team, /\/commands/u);
 });
 
-// --- operations dialog wiring -------------------------------------------------
+// The other end (an old ?assignAccount= address opens nothing, writes nothing and only says so) is pinned by
+// tests/web-staff-freeze-contract.test.cjs (H9): staff assignment is not offered today.
 
-test('operations reuses its dialog for the handed-off person, never autosubmits', () => {
-  const source = read(OPS);
-  // The existing preset grows one optional field; row presets are untouched.
-  assert.match(source, /accountId\?: string \}/u, 'preset account is optional');
-  assert.match(source, /initialAccountId=\{assignPreset\?\.accountId\}/u);
-  assert.match(source, /initialAccountId\?: string;/u);
-  assert.match(source, /useState\(initialAccountId \?\? ""\)/u);
-  assert.match(source, /accountId !== \(initialAccountId \?\? ""\)/u, 'initial values are not dirty');
-  // 2026-12-02 staff freeze (H2): the generic and row openers are hidden; the dialog keeps its handoff path only.
-  assert.doesNotMatch(source, /setAssignPreset\(null\); setAssignOpen\(true\)/u, 'no generic opener on the page');
-  assert.doesNotMatch(source, /setAssignPreset\(\{ type: (?:target|detail)\./u, 'no row or detail-dialog opener');
-  assert.match(source, /disabled=\{busy \|\| blocked \|\| !accountId \|\| !currentTarget\}/u, 'staff choice and unresolved requests gate submit');
-  assert.equal(source.match(/runCommand\("staff\.assign"/g)?.length ?? 0, 1, 'the existing assign call stays the only one');
-});
+// --- candidate 5: the display output lives in 현장 모드 ------------------------
 
-test('handoff (frozen, H9) consumes the param once and only shows a notice', () => {
-  const source = read(OPS);
-  assert.match(source, /readAssignAccountParam\(window\.location\.search\)/u);
-  assert.match(source, /assignHandoffAppliedRef\.current === eventId/u, 'one application per event');
-  assert.match(source, /url\.searchParams\.delete\("assignAccount"\)/u, 'only that param is removed');
-  assert.match(source, /window\.history\.replaceState/u, 'no navigation on consume');
-  assert.match(source, /\$\{url\.hash\}/u, 'the hash survives the consume');
-  assert.match(source, /지금은 현장 스태프 배정을 제공하지 않습니다\./u, 'the notice says staff assignment is not offered');
-  for (const gone of [/handoffBlocked/u, /요청한 스태프를 찾을 수 없습니다/u, /바로 배정하지 않았습니다/u, /배정할 데스크나 부스가 없어 배정을 열 수 없습니다/u]) {
-    assert.doesNotMatch(source, gone, `the dialog-opening branches are gone: ${gone}`);
-  }
-  const handoffAt = source.indexOf('Team -> operations handoff');
-  const handoffBody = source.slice(handoffAt, source.indexOf('}, [state, eventId]);', handoffAt));
-  assert.doesNotMatch(handoffBody, /runCommand|postCommand|setAssignOpen|setAssignPreset/u, 'the handoff never commands or opens the dialog');
-  assert.doesNotMatch(source, /useSearchParams/u, 'no router query hook for the handoff');
-});
-
-// --- candidate 5: display moves to second, verbatim ----------------------------
-
-test('the operations screen has no jump nav; sections keep their anchors in one reading order', () => {
-  const source = read(OPS);
-  assert.doesNotMatch(source, /ConsoleSectionNav|label="현장 운영 구역"/u, 'the sidebar nav is gone');
-  // Reopened 2026-11-20: steps first (desks, scan; the staff step is hidden since 2026-12-02), booths optional, then the booth presets.
-  const order = ['ops-desks', 'ops-scan', 'ops-booths', 'ops-booth-mode', 'ops-booth-map'];
-  let last = -1;
-  for (const id of order) {
-    const at = source.indexOf(`headingId="${id}"`);
-    assert.ok(at > last, `${id} keeps its anchor in the reading order`);
-    last = at;
-  }
-});
-
-test('the display output moved to 현장 모드 with its copy and handlers, and left 출입 관리', () => {
-  const source = read(OPS);
-  assert.equal(source.match(/ops-display/g)?.length ?? 0, 0, 'moved, not copied');
+test('the display output is in 현장 모드 with its copy and handlers, not on 입장·퇴장', () => {
+  for (const file of ['EntryHome.tsx', 'GateHome.tsx']) assert.doesNotMatch(read(`app/console/events/[id]/operations/${file}`), /ops-display|live-display-pick/u, 'moved, not copied');
   const live = read('app/console/events/[id]/live/LivePanes.tsx') + read('app/console/events/[id]/live/live-schedule.ts');
   assert.match(live, /htmlFor="live-display-pick">행사장 화면 출력 선택/u);
   assert.match(live, /<option value="">출력 고르기<\/option>/u);
@@ -186,6 +140,4 @@ test('the display output moved to 현장 모드 with its copy and handlers, and 
   assert.match(live, /if \(!module\.published\) continue/u);
   assert.match(live, /선택한 출력은 아직 적용되지 않았습니다/u);
   assert.match(live, /onClick=\{props\.onApplyDisplay\}/u);
-  // No new jump machinery: the existing anchors keep working.
-  assert.doesNotMatch(source, /data-skip-to/u, 'no new skip shortcuts');
 });

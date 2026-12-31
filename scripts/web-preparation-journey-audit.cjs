@@ -1,22 +1,24 @@
 'use strict';
 
-// Real isolated API/PostgreSQL journey, not the static proposal. --before
-// measures the incumbent build with the same data/actions. No deployed data.
+// 행사 준비 한 바퀴: 기획 → 준비(참가자에게 공개) → 신청 열기 → 행사 시작 전 확인. 격리된 API·PostgreSQL에서 실제 명령으로 진행한다.
+// 지키는 것: 묻는 창은 스스로 저장하지 않는다 · 공개해도 신청은 열리지 않는다 · 신청을 열면 받는 방식과 신청서가 함께 올라간다 ·
+// 응답을 잃어도 같은 요청을 한 번만 처리하고 「저장되지 않습니다」라고 단정하지 않는다 · 적다 만 이름은 저장되지 않는다 · 천 명짜리 명단에서도 숫자가 잘리지 않는다.
 for (const key of ['SOLAPI_API_KEY', 'SOLAPI_API_SECRET', 'SOLAPI_SENDER', 'SOLAPI_KAKAO_PFID']) delete process.env[key];
 process.env.EVENTOUCH_SMS_MOCK = '1';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const axeSource = require('axe-core').source;
+const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
-const { openSettingsFeatures } = require('./ui-journey-helpers.cjs');
+const { atStep, closeStep, openSettingsBasics, pickMenu, settleLayout, topWindow } = require('./ui-journey-helpers.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const BEFORE = process.argv.includes('--before');
-const ROOT = process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`round-preparation-${runStamp()}`);
-const OUT = path.join(ROOT, BEFORE ? 'before' : 'after');
+
+const OUT = path.join(process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`round-preparation-${runStamp()}`), 'after');
 const OPERATOR_CAP = 12;
 const KEYBOARD_CAP = 40;
+const NAME = '모집 준비 흐름 검증 행사';
 
 async function main() {
   prepareCaptureDir(OUT);
@@ -31,12 +33,13 @@ async function main() {
     f = await startAuditFixture();
     browser = await launchBrowser();
     const bootstrap = async () => (await f.helpers.requestJson(f.harness.baseUrl, '/api/bootstrap', { cookie: f.manager.cookie })).json.state;
+    const grant = (id, scopes) => f.harness.database.query('UPDATE memberships SET write_permissions=$3::jsonb WHERE account_id=$1 AND event_id=$2', [f.manager.id, id, JSON.stringify(scopes)]);
     for (const width of [1280, 390]) {
       const id = `${f.eventId}-preparation-${width}`;
       const base = `/console/events/${id}`;
       const slug = `preparation-${width}-${f.suffix.slice(0, 12)}`;
       await f.helpers.insertEvent(f.harness.database, { orgId: f.helpers.LEGACY_ORG, id, slug,
-        payload: { id, slug, name: '모집 준비 흐름 검증 행사', stage: 'DRAFT', date: '2027-01-16', start: '09:00', end: '17:00', capacity: 100, features: [] },
+        payload: { id, slug, name: NAME, stage: 'DRAFT', date: '2027-01-16', start: '09:00', end: '17:00', capacity: 100, features: [] },
         workspace: f.helpers.emptyWorkspace(),
       });
       await f.helpers.insertMembership(f.harness.database, f.manager.id, id, ['all']);
@@ -47,297 +50,251 @@ async function main() {
       page.on('pageerror', e => errors.push(e.message));
       const writes = [];
       page.on('request', r => { if (r.method() === 'POST' && new URL(r.url()).pathname === `/api/events/${id}/commands`) writes.push(JSON.parse(r.postData())); });
-      const ledger = { pathname: null, paths: [], changes: 0 };
-      page.on('framenavigated', frame => {
-        if (frame !== page.mainFrame()) return;
-        const pathname = new URL(frame.url()).pathname;
-        if (pathname !== ledger.pathname) {
-          if (ledger.pathname !== null) ledger.changes += 1;
-          ledger.paths.push(pathname); ledger.pathname = pathname;
-        }
-      });
       const snapshot = async label => {
         const s = await bootstrap();
         const event = s.events.find(e => e.id === id), workspace = s.workspaces[id];
         const pub = await f.helpers.requestJson(f.harness.baseUrl, `/api/public/events/${slug}`);
-        const state = { width, label, stage: event.stage, registrationOpen: workspace.registrationOpen,
-          formVersion: workspace.publishedVersion, homeDesignPublished: Boolean(workspace.pageExperience?.publishedAt),
-          publicStatus: pub.status, desks: workspace.desks.length, assignments: workspace.assignments.length };
+        const state = { width, label, stage: event.stage, registrationOpen: workspace.registrationOpen, capacity: event.capacity,
+          formVersion: workspace.formVersion, publishedVersion: Number(workspace.publishedVersion) || 0, homeDesignPublished: Boolean(workspace.pageExperience?.publishedAt),
+          publicStatus: pub.status, desks: workspace.desks.length };
         states.push(state); return state;
       };
       const capture = async label => {
+        await settleLayout(page);
         await page.screenshot({ path: `${OUT}/${width}-${label}.png`, fullPage: true });
         await page.screenshot({ path: `${OUT}/${width}-${label}-viewport.png`, fullPage: false });
-        const measure = await page.evaluate(() => ({ height: document.documentElement.scrollHeight,
-          overflow: document.documentElement.scrollWidth - innerWidth,
-          visibleHeadings: [...document.querySelectorAll('main h2')].filter(e => e.getClientRects().length).map(e => e.textContent),
-          visibleInputs: [...document.querySelectorAll('main input,main textarea,main select')].filter(e => e.getClientRects().length).length,
-          stageSettingsDocumentTop: (() => { const e = document.querySelector('main a[href$="#event-stage"]'); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; })(),
-          intakeSettingsDocumentTop: (() => { const e = [...document.querySelectorAll('main a')].find(e => e.textContent.trim().endsWith('접수 설정')); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; })(),
-        }));
+        const measure = await page.evaluate(() => {
+          const top = [...document.querySelectorAll('[aria-modal="true"]')].at(-1);
+          const box = top?.getBoundingClientRect();
+          return { overflow: document.documentElement.scrollWidth - innerWidth, window: box ? { left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top), bottom: Math.round(box.bottom) } : null, wide: innerWidth, tall: innerHeight };
+        });
         renders.push({ width, label, ...measure });
         check(`${width} ${label} no overflow`, measure.overflow <= 0, measure);
+        check(`${width} ${label} window stays inside the screen`, !measure.window || (measure.window.left >= 0 && measure.window.top >= 0 && measure.window.right <= measure.wide && measure.window.bottom <= measure.tall), measure);
       };
       const phase = async (name, fn) => {
-        const task = { width, name, operations: 0, pathChanges: 0, scrollEvents: null, backs: 0 };
-        const start = ledger.changes;
-        const act = async fn => { task.operations += 1; await fn(); };
-        await fn(act);
-        task.pathChanges = ledger.changes - start;
+        const task = { width, name, operations: 0 };
+        await fn(async step => { task.operations += 1; await step(); });
         journeys.push(task);
-        check(`${width} ${name} unchanged 12-step cap`, task.operations <= OPERATOR_CAP, task);
+        check(`${width} ${name} stays within ${OPERATOR_CAP} presses`, task.operations <= OPERATOR_CAP, task);
       };
-      const overview = async () => { await page.locator('#event-metrics-heading').waitFor(); };
-      const toOverview = async act => {
-        const target = BEFORE ? page.locator(`.console-subnav-item[href="${base}"]:visible`).first() : page.getByRole('link', { name: '참가자 현황으로 돌아가기', exact: true }).first();
-        // V3.3: 참가 접수 and 신청 양식 are tabs of their menu items and have no 「참가자 현황으로 돌아가기」 footer (that is 행사 설정's): the rail is the way
-        // back, so from those screens the operator opens the overview address.
-        if (!BEFORE && !await target.count()) { await act(() => page.goto(`${f.baseUrl}${base}`)); await overview(); return; }
-        await act(() => target.click()); await overview();
-      };
-      // 2026-12-14 (AF6): the 진행 단계 card is on the overview itself (행사 설정 has no 진행 단계 tab; #settings-stage redirects here).
-      // The overview's 「단계 설정」 / 「… 로 전환」 link goes to #event-stage; the card then offers the next stage's panel.
-      const stageCard = page.locator('section#event-stage');
-      const stagePanel = stageCard.locator('[role="region"][aria-label$=" 단계"]');
-      const toStage = async act => {
-        await act(() => page.locator(`main a[href="${base}#event-stage"]`).first().click());
-        await stageCard.waitFor({ state: 'visible', timeout: 15000 });
-        // The link only scrolls to the card; opening the next stage's items is one more press on the bar.
-        if (!await stagePanel.count()) await act(() => stageCard.locator('li[data-state="next"] button').first().click());
-        await stagePanel.first().waitFor({ state: 'visible', timeout: 15000 });
-        check(`${width} stage deeplink lands on its section`, await stageCard.isVisible() && await stagePanel.count() === 1);
-      };
-      await page.goto(f.baseUrl + base); await overview();
-      let s = await snapshot('draft-overview');
-      check(`${width} DRAFT public stage gate`, s.stage === 'DRAFT' && s.publicStatus === 404 && !s.registrationOpen && !s.homeDesignPublished, s);
-      await capture('01-draft-overview');
-      if (!BEFORE) {
-        // 2026-12-01: the overview header carries only the check time and refresh; sharing lives in the 참가자 화면 QR dialog.
-        check(`${width} overview header offers no public link or copy button`, await page.locator('main').getByRole('link', { name: '참가자 페이지 열기', exact: true }).count() === 0 && await page.getByRole('button', { name: '참가자 페이지 링크 복사', exact: true }).count() === 0);
-        // Reopened 2026-11-27: one big 신청 count with the capacity bar, then 참가 확정 · 승인 대기 · 대기 명단 tiles.
-        const metricRegion = page.locator(':is(section,[role="region"])[aria-labelledby="event-metrics-heading"]');
-        check(`${width} counts form one lead count plus three peers`, await metricRegion.locator('a[class*="_countMain"]').count() === 1 && await metricRegion.locator('a[class*="_mini"]').count() === 3, await metricRegion.innerText());
-      }
-      await phase('DRAFT → READY → 현황 재확인', async act => {
-        await toStage(act);
-        await capture('02-stage-settings');
-        await act(() => stageCard.getByRole('button', { name: '「운영 준비」로 바꾸기', exact: true }).click());
-        check(`${width} transition review does not write`, (await snapshot('ready-confirm')).stage === 'DRAFT');
-        await act(() => stageCard.getByRole('button', { name: '정말 전환합니다 · 운영 준비 단계로', exact: true }).click());
-        // The card is rebuilt for the new stage: its head reads 「지금 · 운영 준비」 and the next panel (진행 중) is open again.
-        await stageCard.getByText('지금 · 운영 준비', { exact: true }).waitFor();
-        s = await snapshot('ready-settings');
-        check(`${width} READY default home public without design`, s.stage === 'READY' && s.publicStatus === 200 && !s.registrationOpen && !s.homeDesignPublished, s);
-        await capture('03-ready-result');
-        // The transition runs on the overview now, so there is no settings page to return from (one fewer operation).
-        s = await snapshot('ready-overview');
-        check(`${width} overview return reads updated stage`, s.stage === 'READY' && (await page.locator('main').textContent()).includes('운영 준비'));
-        if (!BEFORE) {
-          check(`${width} sidebar and overview stage agree`, (await page.locator('.console-sidebar').textContent()).includes('운영 준비'));
-          // Reopened 2026-11-25 (owner): 진행 중 전환 조건이 '데스크 + 스태프 배정'에서 '가동 중인 입장 데스크 하나'로 바뀌었다.
-          check(`${width} next LIVE condition visible on overview`, (await page.locator('main').textContent()).includes('진행 중 단계로 넘어가기까지') && (await page.locator('main').textContent()).includes('가동 중인 입장 데스크가 없습니다'));
-        }
-        await capture('04-ready-overview');
+      const home = page.locator('[data-event-home]');
+      const now = page.locator('#event-stage [aria-current="step"]');
+      const form = page.locator('[data-form-home]');
+      const linkRow = page.locator('[data-row="link"]');
+      const press = async (key, name) => (await atStep(page, key)).getByRole('button', { name, exact: true }).click();
+      const choose = async (key, choice) => (await atStep(page, key)).locator(`[data-choice="${choice}"]`).click();
+
+      await page.goto(f.baseUrl + base); await home.waitFor();
+      let s = await snapshot('draft-home');
+      check(`${width} a draft event is hidden from participants`, s.stage === 'DRAFT' && s.publicStatus === 404 && !s.registrationOpen && !s.homeDesignPublished, s);
+      check(`${width} home names the stage and offers only the next one`, /기획/.test(await now.innerText()) && await page.locator('[data-stage-next]').count() === 1 && await page.locator('[data-stage-next="READY"]').count() === 1);
+      check(`${width} home counts applications, confirmed, waiting and missing`, (await home.getByRole('list', { name: '참가자', exact: true }).getByRole('link').allInnerTexts()).map(row => row.replace(/\s+/g, '')).join() === '신청0명,참가확정0명,승인대기0명,미입장0명');
+      check(`${width} the first thing to do is opening applications`, await page.locator('[data-task]').first().getAttribute('data-task') === 'people');
+      await capture('01-draft-home');
+
+      await phase('기획 → 준비', async act => {
+        await act(() => page.locator('[data-stage-next="READY"]').click());
+        const ask = await atStep(page, 'ready');
+        check(`${width} the question says what participants will see and that applications stay closed`, /기획 단계로 되돌릴 수 없습니다/.test(await ask.innerText()) && /참가자 페이지에서 행사 안내와 공지사항이 보입니다/.test(await ask.innerText()) && /「양식 설정」에서 열 때까지/.test(await ask.innerText()));
+        await capture('02-ready-question');
+        check(`${width} asking has not written anything`, (await snapshot('ready-question')).stage === 'DRAFT' && writes.length === 0);
+        await act(() => ask.getByRole('button', { name: '취소', exact: true }).click());
+        await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
+        check(`${width} answering no writes nothing`, (await snapshot('ready-refused')).stage === 'DRAFT' && writes.length === 0);
+        await act(() => page.locator('[data-stage-next="READY"]').click());
+        await act(() => press('ready', '준비로 넘어가기'));
+        await page.getByText('준비 단계로 넘어갔습니다. 참가자가 행사 페이지를 볼 수 있습니다.', { exact: true }).waitFor();
+        s = await snapshot('ready');
+        check(`${width} participants can open the page, applications stay closed`, s.stage === 'READY' && s.publicStatus === 200 && !s.registrationOpen && !s.homeDesignPublished, s);
+        await page.waitForFunction(() => /준비/.test(document.querySelector('#event-stage [aria-current="step"]')?.textContent ?? ''));
+        check(`${width} home moved on to the next stage`, await page.locator('[data-stage-next="LIVE"]').count() === 1 && await page.locator('[data-stage-next="READY"]').count() === 0);
+        await capture('03-ready-home');
       });
+
       const anon = await browser.newContext({ viewport: { width: 390, height: 844 } });
       const publicPage = await anon.newPage();
+      publicPage.on('pageerror', e => errors.push(e.message));
       await publicPage.goto(`${f.baseUrl}/event/${slug}/home`);
       await publicPage.getByRole('button', { name: '모바일 티켓' }).waitFor();
-      if (BEFORE) {
-        // Historical baseline: the old home exposed every tile regardless of
-        // the event's enabled features. Keep it for comparing the old build.
-        check(`${width} anonymous baseline home retains six tiles`, await publicPage.locator('button[class*="menuButton"]').count() === 6);
-      } else {
-        // This READY fixture intentionally has no optional features and no
-        // custom home design. Its usable default menu is the ticket, the
-        // notices entry and the application tile (the tile composition keeps
-        // the application entry inside the menu grid); the separate
-        // all-enabled web audit still exercises all six entries.
-        const menu = publicPage.getByRole('navigation', { name: '참가 메뉴' });
-        // The ticket card floats above the menu grid, outside the menu nav.
-        // 2026-12-16 (AG1): 네 칸(모바일 티켓 · 신청 정보 · 공지사항 · 프로그램)이 기능과 무관하게 항상 있다. 앞의 세 칸은 버튼이고
-        // 프로그램 칸은 화면으로 가는 링크라, 예전의 「버튼 하나」 대신 네 칸의 순서와 쓰임을 본다.
-        check(`${width} anonymous default home shows the four basic tiles`,
-          (await menu.locator('[data-home-tile]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-home-tile')))).join() === 'qr,application,notice,program'
-          && await menu.getByRole('button').count() === 3
-          && await publicPage.getByRole('button', { name: /^모바일 티켓/ }).isVisible()
-          && await menu.getByRole('button', { name: /^공지사항/ }).isVisible());
-        for (const label of ['럭키드로우 번호', '룰렛 이벤트', '순위 투표', '부스 인증']) {
-          check(`${width} anonymous default home hides disabled ${label}`,
-            await menu.getByRole('button', { name: label, exact: true }).count() === 0);
-        }
-        check(`${width} anonymous default home offers the ticket entry and the event guide`,
-          await publicPage.getByRole('button', { name: /모바일 티켓/ }).isVisible()
-          && await publicPage.getByRole('link', { name: '행사 안내', exact: true }).isVisible());
-        check(`${width} anonymous default home does not expose a ticket QR`,
-          await publicPage.locator('[aria-label*="입장 및 퇴장용 QR"]').count() === 0);
-      }
-      await publicPage.screenshot({ path: `${OUT}/${width}-public-ready-default-home.png`, fullPage: true });
-      await phase('접수 게시 → 현황 재확인', async act => {
-        // V3.3 (2026-12-02): 접수 설정 leads to 참가자 › 참가 접수; the form and its consent notice are 행사 페이지 › 신청 양식.
-        await act(() => page.getByRole('link', { name: /접수 설정$/ }).first().click());
-        await page.locator('#registration-band-title').waitFor();
-        if (!BEFORE) {
-          check(`${width} intake deeplink lands on 참가 접수`, new URL(page.url()).pathname.endsWith('/participants/registration') && await page.getByRole('link', { name: '참가 접수', exact: true }).first().isVisible());
-          const fieldLink = page.locator(`main a[data-product-link][href="${base}/form"]`).filter({ visible: true });
-          check(`${width} field editing is a separate action`, await fieldLink.isVisible() && await fieldLink.evaluate(node => !node.closest('p')) && (await fieldLink.getAttribute('href')) === `${base}/form`);
-          await act(() => page.getByRole('button', { name: '문의처 입력', exact: true }).click());
-          const contactLink = page.getByRole('link', { name: '장소 안내의 문의 정보', exact: true });
-          check(`${width} recovery guidance keeps its action outside the sentence`, await contactLink.isVisible() && await contactLink.evaluate(node => {
-            const paragraph = node.previousElementSibling;
-            return paragraph?.tagName === 'P' && node.getBoundingClientRect().top >= paragraph.getBoundingClientRect().bottom;
-          }));
-          await act(() => page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).click());
-        }
-        const beforePublish = (await bootstrap()).workspaces[id];
-        // W11: 참가 접수 has no form publish button, only 「접수 열기」 (it publishes the draft with the open) and a link to 신청 양식.
-        check(`${width} no form publish button on 참가 접수`, await page.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).count() === 0);
-        await act(() => page.getByRole('button', { name: '접수 열기', exact: true }).click());
-        // Opening a closed intake asks first.
-        await act(() => page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 열기', exact: true }).click());
-        await page.getByText('양식을 게시하고 접수를 열었습니다.', { exact: false }).first().waitFor();
-        const afterPublish = (await bootstrap()).workspaces[id];
-        check(`${width} opening intake publishes the form and advances the public form version`, afterPublish.publishedVersion > beforePublish.publishedVersion && afterPublish.publishedVersion === afterPublish.formVersion);
-        await page.getByRole('heading', { name: '접수 중 · 온라인 참가 접수', exact: true }).waitFor();
-        await page.getByText(`게시된 양식 버전 ${afterPublish.publishedVersion}`, { exact: false }).first().waitFor();
-        await capture('05-intake-result');
-        await toOverview(act);
-        s = await snapshot('intake-open-overview');
-        check(`${width} intake independent of custom design`, s.registrationOpen && s.formVersion === afterPublish.publishedVersion && s.publicStatus === 200 && !s.homeDesignPublished, s);
-        check(`${width} returned overview refreshed intake`, (await page.locator('main').textContent()).includes('접수 중'));
-        await capture('06-open-overview');
+      // 2026-12-23 (owner 그림): 네 칸(모바일 티켓 · 행사 안내 · 공지사항 · 프로그램)이 기능과 무관하게 항상 있다. 티켓·공지는 버튼, 행사 안내·프로그램은 화면으로 가는 링크다.
+      const menu = publicPage.getByRole('navigation', { name: '참가 메뉴' });
+      check(`${width} the participant's home shows the four tiles`,
+        (await menu.locator('[data-home-tile]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-home-tile')))).join() === 'qr,guide,notice,program'
+        && await menu.getByRole('button').count() === 2 && await menu.getByRole('link', { name: /^행사 안내/ }).isVisible() && await menu.getByRole('button', { name: /^공지사항/ }).isVisible());
+      check(`${width} nothing that is not there yet is offered, and no ticket QR`, await menu.getByRole('button', { name: /럭키드로우|룰렛|투표|부스/ }).count() === 0 && await publicPage.locator('[aria-label*="입장 및 퇴장용 QR"]').count() === 0);
+      await publicPage.screenshot({ path: `${OUT}/${width}-public-ready-home.png`, fullPage: true });
+
+      await phase('신청 열기', async act => {
+        await act(() => page.locator('[data-task="people"]').getByRole('link').click());
+        await form.waitFor();
+        check(`${width} the task leads to 양식 설정`, new URL(page.url()).pathname === `${base}/form`);
+        const before = await snapshot('before-open');
+        await act(() => page.locator('[data-intake="open"]').click());
+        let step = await atStep(page, 'count');
+        await act(() => step.getByLabel('정원', { exact: true }).fill('120'));
+        await capture('04-how-many');
+        await act(() => step.getByRole('button', { name: '다음', exact: true }).click());
+        step = await atStep(page, 'approve');
+        await act(() => step.getByRole('button', { name: /^제가 확인하고 확정/ }).click());
+        step = await atStep(page, 'review');
+        const said = await step.innerText();
+        check(`${width} the last question lists every answer before anything is saved`, /120명까지/.test(said) && /확인하고 확정/.test(said) && /이름, 연락처/.test(said.replace(/\s+/g, ' ')) && writes.length === 1, said);
+        check(`${width} it warns that nobody can be asked and that the consent text is a draft`, /문의처가 없습니다/.test(said) && /법률 검토를 받기 전의 초안/.test(said));
+        await capture('05-open-question');
+        await act(() => step.getByRole('button', { name: '신청 받기', exact: true }).click());
+        const link = await atStep(page, 'link');
+        check(`${width} the link and QR come right after`, (await link.innerText()).includes(`/event/${slug}/register`) && await link.getByRole('img', { name: /참가 신청 QR/ }).count() >= 1);
+        s = await snapshot('open');
+        check(`${width} opening saved the answers and put the form up together`, s.registrationOpen && s.capacity === 120 && s.publishedVersion > before.publishedVersion && s.publishedVersion === s.formVersion && !s.homeDesignPublished, s);
+        await capture('06-link');
+        await act(() => link.getByRole('button', { name: '확인', exact: true }).click());
+        await linkRow.getByText('신청을 받고 있습니다 · 신청 0명 / 정원 120명', { exact: true }).waitFor();
       });
       await publicPage.goto(`${f.baseUrl}/event/${slug}/register`);
-      await publicPage.locator('form.registration-form').waitFor();
-      await publicPage.screenshot({ path: `${OUT}/${width}-public-open-registration.png`, fullPage: true });
+      await publicPage.locator('form[data-ask]').waitFor();
+      await publicPage.screenshot({ path: `${OUT}/${width}-public-application.png`, fullPage: true });
       await anon.close();
-      await phase('다음 LIVE 전제 확인', async act => {
-        await toStage(act);
-        // A blocked move is not offered at all on the card: the reason (role=note) replaces the button.
-        check(`${width} LIVE blocked without a running entry desk`, await stageCard.getByRole('button', { name: '「진행 중」로 바꾸기', exact: true }).count() === 0);
-        const reason = await stagePanel.getByRole('note').textContent();
-        // Reopened 2026-11-25: 사유는 가동 중인 입장 데스크 하나만 요구한다(배정·꾸미기는 전제가 아니다). 해결하러 갈 링크가 함께 있다.
-        check(`${width} blocker is a running entry desk, not assignment or custom design`, reason.includes('입장 데스크를 하나 이상 가동하세요') && !reason.includes('배정') && !reason.includes('미게시'), reason);
-        check(`${width} blocker links to the desk setup`, await stagePanel.getByRole('link', { name: '입장 데스크 열기', exact: true }).getAttribute('href') === `${base}/operations`);
-        s = await snapshot('next-live-blocked');
-        check(`${width} blocked action writes no LIVE`, s.stage === 'READY' && s.desks === 0 && s.assignments === 0, s);
-        await capture('07-live-blocked');
+
+      await phase('행사 시작 전 확인', async act => {
+        await page.goto(f.baseUrl + base); await home.waitFor();
+        check(`${width} home has nothing left to do about applications`, await page.locator('[data-task="people"]').count() === 0);
+        const quiet = writes.length;
+        await act(() => page.locator('[data-stage-next="LIVE"]').click());
+        let step = await atStep(page, 'live');
+        const said = await step.innerText();
+        // 입장을 받을 출입구가 없어도 막지 않는다: 시작할 때 함께 만든다고 미리 말한다(owner 2026-12-28: 시작하려고 다른 화면에 다녀오지 않는다).
+        check(`${width} starting says the day, that nobody is confirmed and that a gate will be made`, /행사일은 1월 16일.*오늘이 아닙니다/.test(said) && /아직 참가 확정된 사람이 없습니다/.test(said) && /입장을 받을 출입구 「입장」을 함께 만듭니다/.test(said), said);
+        check(`${width} it does not talk about assigning staff or an unpublished design`, !/배정|미게시|꾸미기/.test(said));
+        await capture('07-start-question');
+        await act(() => step.getByRole('button', { name: '취소', exact: true }).click());
+        await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
+        s = await snapshot('start-refused');
+        check(`${width} looking at it writes nothing`, s.stage === 'READY' && s.desks === 0 && writes.length === quiet, s);
+        // 출입구를 만들 권한이 없으면 시작 명령도 거절된다: 누르기 전에 말한다.
+        await grant(id, ['settings']);
+        await page.reload(); await home.waitFor();
+        await act(() => page.locator('[data-stage-next="LIVE"]').click());
+        step = await atStep(page, 'live');
+        check(`${width} an account that cannot make a gate is told so before pressing`, /입장을 받을 출입구가 없습니다/.test(await step.innerText()) && await step.getByRole('button', { name: '행사 시작', exact: true }).isDisabled());
+        await closeStep(page);
+        await grant(id, ['all']);
       });
-      if (!BEFORE) {
-        // Basics editing lives in a drawer, which is modal: open it to edit,
-        // close it (Escape) before touching the page behind it, and reopen
-        // it to inspect the preserved draft.
-        const openBasics = async () => {
-          await page.getByRole('tab', { name: /^기본 정보/ }).click();
-          await page.getByRole('button', { name: '수정', exact: true }).click();
-          await page.locator('#set-name').waitFor({ state: 'visible', timeout: 15000 });
-        };
-        const closeBasics = async () => {
-          await page.keyboard.press('Escape');
-          await page.getByRole('dialog', { name: '기본 정보' }).waitFor({ state: 'hidden', timeout: 15000 });
-        };
-        await page.goto(`${f.baseUrl}${base}/settings`);
-        await openBasics();
-        await page.locator('#set-name').fill('저장 전 행사명 초안');
-        check(`${width} dirty basics names itself on the card`, await page.locator('#panel-settings-basics [class*="unsavedTag"]').count() === 1);
-        await closeBasics();
-        check(`${width} Escape closes the drawer onto its trigger`, await page.getByRole('button', { name: '수정', exact: true }).evaluate(e => e === document.activeElement));
-        await openSettingsFeatures(page);
-        await page.locator('label[for="feature-quiz"]').click();
-        await page.getByRole('button', { name: '운영 기능 저장', exact: true }).click();
-        await page.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
-        await openBasics();
-        check(`${width} save elsewhere preserves basic draft`, await page.locator('#set-name').inputValue() === '저장 전 행사명 초안');
-        await closeBasics();
-        check(`${width} independent save did not commit basic draft`, (await bootstrap()).events.find(e => e.id === id).name === '모집 준비 흐름 검증 행사');
-        page.once('dialog', d => d.dismiss());
-        await page.getByRole('link', { name: '참가자 현황으로 돌아가기', exact: true }).first().click();
-        await openBasics();
-        check(`${width} dirty return cancellation keeps section and input`, new URL(page.url()).pathname.endsWith('/settings') && await page.locator('#set-name').inputValue() === '저장 전 행사명 초안');
-        await page.locator('#set-name').fill('모집 준비 흐름 검증 행사');
-        check(`${width} two zones stay mounted (참가 접수 and 진행 단계 moved out)`, await page.locator('[data-settings-section]').count() === 2);
-        await closeBasics();
+
+      // 적다 만 이름: 닫을 때 한 번 묻고, 그만두면 저장하지 않고 눌렀던 버튼으로 돌아온다.
+      await page.goto(`${f.baseUrl}${base}/settings`);
+      let ask = await openSettingsBasics(page, 'name');
+      const quiet = writes.length;
+      await ask.getByLabel('행사 이름', { exact: true }).fill('저장 전 행사 이름');
+      await page.keyboard.press('Escape');
+      const quit = page.locator('[data-step-dialog][data-small="quit"]');
+      await quit.getByRole('heading', { name: '그만 고칠까요?', exact: true }).waitFor();
+      await capture('08-unsaved-name');
+      await quit.getByRole('button', { name: '계속 고치기', exact: true }).click();
+      ask = await atStep(page, 'basics-name');
+      check(`${width} staying keeps the unsaved name`, await ask.getByLabel('행사 이름', { exact: true }).inputValue() === '저장 전 행사 이름');
+      await page.keyboard.press('Escape');
+      await quit.getByRole('button', { name: '그만 고치기', exact: true }).click();
+      await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
+      check(`${width} leaving returns to the button that opened it`, await page.locator('[data-row="basics"]').getByRole('button', { name: /고치기/ }).evaluate(e => e === document.activeElement));
+      check(`${width} an unsaved name is not saved`, writes.length === quiet && (await bootstrap()).events.find(e => e.id === id).name === NAME);
+      // 다른 줄 하나를 고쳐도 그것만 저장된다.
+      ask = await openSettingsBasics(page, 'time');
+      await ask.getByLabel('끝나는 시간', { exact: true }).fill('18:00');
+      await ask.getByRole('button', { name: '바꾸기', exact: true }).click();
+      await (await atStep(page, 'basics')).getByText(/오후 6:00|18:00/).first().waitFor();
+      const saved = (await bootstrap()).events.find(e => e.id === id);
+      check(`${width} changing the time saves only the time`, saved.end === '18:00' && saved.name === NAME && saved.date === '2027-01-16' && saved.capacity === 120 && writes.length === quiet + 1, saved);
+      await closeStep(page);
+      if (width === 1280) {
+        await page.evaluate(() => document.activeElement?.blur());
+        const back = page.locator('#console-rail-nav [data-menu-section="home"]');
         let stops = 0;
-        while (stops < KEYBOARD_CAP && !await page.getByRole('link', { name: '참가자 현황으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement)) { await page.keyboard.press('Tab'); stops += 1; }
-        check(`${width} return reachable within unchanged keyboard40`, stops <= KEYBOARD_CAP && await page.getByRole('link', { name: '참가자 현황으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement), { stops });
-        await capture('08-sections-draft-guard');
-        // Hide one REAL committed response; exact request replays its receipt. The publish is sent from 참가 접수.
-        await page.goto(`${f.baseUrl}${base}/participants/registration`);
-        await page.locator('#registration-band-title').waitFor();
-        // The intake is open here and 참가 접수 only publishes by opening: close it, then reopen with the lost response.
-        await page.getByRole('button', { name: '접수 닫기', exact: true }).click();
-        await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 닫기', exact: true }).click();
-        await page.getByText('접수를 닫았습니다.', { exact: false }).first().waitFor();
-        const previousPublished = Number((await bootstrap()).workspaces[id].publishedVersion) || 0;
-        const attempts = [];
-        let lose = true;
-        await page.route(`**/api/events/${id}/commands`, async route => {
-          const body = route.request().postDataJSON();
-          if (body.command !== 'form.publish') return route.continue();
-          attempts.push(body);
-          const response = await route.fetch();
-          if (lose) { lose = false; return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'audit: committed response lost' }) }); }
-          return route.fulfill({ response });
-        });
-        await page.getByRole('button', { name: '접수 열기', exact: true }).click();
-        await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 열기', exact: true }).click();
-        const settingsRecovery = page.getByRole('region', { name: '참가 접수 처리 확인 필요' });
-        await settingsRecovery.getByText(/처리 결과를 확인하지 못했습니다/).waitFor();
-        // 정원 입력은 접수 설정 변경 서랍 안에 산다: 서랍을 열어 잠금을 확인하고 닫는다.
-        await page.getByRole('button', { name: '설정 변경', exact: true }).click();
-        check(`${width} unconfirmed intake locks the other writes`, await page.locator('#registration-capacity').isDisabled());
-        await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).click();
-        page.once('dialog', d => d.dismiss());
-        await page.getByRole('link', { name: '신청 양식', exact: true }).first().click();
-        check(`${width} unconfirmed request protects the tab switch`, new URL(page.url()).pathname.endsWith('/participants/registration'));
-        await settingsRecovery.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
-        await settingsRecovery.waitFor({ state: 'hidden' });
-        check(`${width} response loss retries exact commandId and payload`, attempts.length === 2 && JSON.stringify(attempts[0]) === JSON.stringify(attempts[1]));
-        check(`${width} retry does not duplicate the publication`, (await bootstrap()).workspaces[id].publishedVersion === previousPublished);
-        await page.unroute(`**/api/events/${id}/commands`);
-        await capture('09-response-loss-recovered');
-        await page.addScriptTag({ content: axeSource });
-        const violations = await page.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.map(n => ({ target: n.target, html: n.html, failureSummary: n.failureSummary })) })));
-        check(`${width} 참가 접수 axe serious critical zero`, violations.length === 0, violations);
+        while (stops < KEYBOARD_CAP && !await back.evaluate(e => e === document.activeElement)) { await page.keyboard.press('Tab'); stops += 1; }
+        check(`${width} 행사 홈 can be reached with the keyboard`, await back.evaluate(e => e === document.activeElement), { stops });
       }
+
+      // 신청을 닫았다가 다시 열 때 응답을 잃는다. 자동으로 한 번 더 보내고도 모르면 모른다고 말하고, 다시 눌러도 두 번 올리지 않는다.
+      await page.goto(`${f.baseUrl}${base}/form`); await form.waitFor();
+      await pickMenu(linkRow, '신청 그만 받기');
+      check(`${width} closing asks and says what stays`, /이미 신청한 사람과 티켓은 그대로 있습니다/.test(await (await atStep(page, 'stop')).innerText()) && (await snapshot('stop-question')).registrationOpen);
+      await press('stop', '그만 받기');
+      await page.locator('[data-intake="open"]').waitFor();
+      check(`${width} applications are closed`, !(await snapshot('closed')).registrationOpen);
+      const previous = (await snapshot('before-loss')).publishedVersion;
+      const attempts = [];
+      await page.route(`**/api/events/${id}/commands`, async route => {
+        const body = route.request().postDataJSON();
+        if (body.command !== 'form.publish') return route.continue();
+        attempts.push(body);
+        const response = await route.fetch();
+        if (attempts.length <= 2) return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'audit: committed response lost' }) });
+        return route.fulfill({ response });
+      });
+      await page.locator('[data-intake="open"]').click();
+      await press('count', '다음');
+      await (await atStep(page, 'approve')).getByRole('button', { name: /^제가 확인하고 확정/ }).click();
+      await press('review', '신청 받기');
+      let review = await atStep(page, 'review');
+      await review.getByRole('alert').filter({ hasText: '응답을 확인하지 못했습니다' }).waitFor();
+      check(`${width} the same request was sent again by itself, once`, attempts.length === 2 && JSON.stringify(attempts[0]) === JSON.stringify(attempts[1]));
+      await capture('09-lost-answer');
+      // 이미 열렸을 수 있다: 닫으려 하면 「아직 신청을 받지 않습니다」라고 하지 않는다.
+      await review.getByRole('button', { name: '닫기', exact: true }).click();
+      check(`${width} closing now does not claim that nothing happened`, /확인하지 않고 닫을까요\?/.test(await quit.innerText()) && /이미 저장됐을 수 있습니다/.test(await quit.innerText()) && !/아직 신청을 받지 않습니다/.test(await quit.innerText()));
+      await capture('10-lost-answer-leaving');
+      await quit.getByRole('button', { name: '계속 확인하기', exact: true }).click();
+      review = await atStep(page, 'review');
+      await review.getByRole('button', { name: '신청 받기', exact: true }).click();
+      await atStep(page, 'link');
+      s = await snapshot('recovered');
+      check(`${width} pressing again finds it open and does not put the form up twice`, s.registrationOpen && s.publishedVersion === previous && new Set(attempts.map(a => a.commandId)).size === 1, { attempts: attempts.length, s });
+      await closeStep(page);
+      await page.unroute(`**/api/events/${id}/commands`);
+      check(`${width} nothing is left to be confirmed on the page`, await page.getByRole('region', { name: '처리 결과 확인', exact: true }).count() === 0);
+      await capture('11-form-open-again');
+      await page.addScriptTag({ content: axeSource });
+      const violations = await page.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.slice(0, 3).map(n => n.target.join(' ')) })));
+      check(`${width} 양식 설정 axe serious critical zero`, violations.length === 0, violations);
+
       const eventRow = await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [id]);
       const workspaceRow = await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [id]);
-      check(`${width} raw DB final preparation state`, eventRow.rows[0].payload.stage === 'READY' && workspaceRow.rows[0].payload.registrationOpen === true && !workspaceRow.rows[0].payload.pageExperience?.publishedAt);
-      check(`${width} measured journey only expected writes`, writes.filter(w => w.command === 'event.stage').length === 1 && writes.filter(w => w.command === 'form.close').length === 1 && writes.every(w => ['event.stage', 'form.publish', 'form.close', 'event.features'].includes(w.command)), writes.map(w => w.command));
-      if (!BEFORE && width === 390) {
-        // Additional REAL fixture data: no simulated display counters. Import
-        // 1000 people, set waitlist/pending, then test unlimited/long capacity.
+      check(`${width} the stored event is ready, open and has no gate`, eventRow.rows[0].payload.stage === 'READY' && workspaceRow.rows[0].payload.registrationOpen === true && !workspaceRow.rows[0].payload.pageExperience?.publishedAt && workspaceRow.rows[0].payload.desks.length === 0);
+      check(`${width} only the expected commands were sent`, writes.filter(w => w.command === 'event.stage').length === 1 && writes.filter(w => w.command === 'form.close').length === 1 && writes.every(w => ['event.stage', 'event.basics.save', 'form.publish', 'form.close'].includes(w.command)), writes.map(w => w.command));
+
+      if (width === 390) {
+        // 실제 천 명: 대기 명단·승인 대기가 섞인 명단과 정원 없음, 그리고 아주 큰 정원.
         const boundaryId = `${id}-boundary`;
-        const boundarySlug = `boundary-${f.suffix.slice(0, 12)}`;
-        await f.helpers.insertEvent(f.harness.database, { orgId: f.helpers.LEGACY_ORG, id: boundaryId, slug: boundarySlug,
-          payload: { id: boundaryId, slug: boundarySlug, name: '긴 행사 이름과 대기 명단 정원 표시 경계 검증', stage: 'READY', date: '2027-01-16', start: '09:00', end: '17:00', capacity: 0, features: [] }, workspace: f.helpers.emptyWorkspace() });
+        await f.helpers.insertEvent(f.harness.database, { orgId: f.helpers.LEGACY_ORG, id: boundaryId, slug: `boundary-${f.suffix.slice(0, 12)}`,
+          payload: { id: boundaryId, slug: `boundary-${f.suffix.slice(0, 12)}`, name: '긴 행사 이름과 대기 명단 정원 표시 경계 검증', stage: 'READY', date: '2027-01-16', start: '09:00', end: '17:00', capacity: 0, features: [] }, workspace: f.helpers.emptyWorkspace() });
         await f.helpers.insertMembership(f.harness.database, f.manager.id, boundaryId, ['all']);
         const setup = async (command, payload) => {
-          const r = await f.helpers.requestJson(f.harness.baseUrl, `/api/events/${boundaryId}/commands`, { method: 'POST', cookie: f.manager.cookie,
-            body: { commandId: require('node:crypto').randomUUID(), command, payload } });
+          const r = await f.helpers.requestJson(f.harness.baseUrl, `/api/events/${boundaryId}/commands`, { method: 'POST', cookie: f.manager.cookie, body: { commandId: randomUUID(), command, payload } });
           assert.ok(r.status >= 200 && r.status < 300, `${command}: ${r.status} ${JSON.stringify(r.json)}`); return r.json;
         };
-        const imported = await setup('participant.import', { rows: Array.from({ length: 1000 }, (_, i) => ({ name: `준비 참가자 ${i + 1}`, phone: `0107${String(i + 1).padStart(7, '0')}`, company: '경계 검증' })) });
-        const people = imported.participants;
+        const people = (await setup('participant.import', { rows: Array.from({ length: 1000 }, (_, i) => ({ name: `준비 참가자 ${i + 1}`, phone: `0107${String(i + 1).padStart(7, '0')}`, company: '경계 검증' })) })).participants;
         await setup('participant.status', { ids: people.slice(0, 20).map(p => p.id), status: 'WAITLIST' });
         await setup('participant.status', { ids: people.slice(20, 353).map(p => p.id), status: 'PENDING' });
-        await page.goto(`${f.baseUrl}/console/events/${boundaryId}`); await overview();
-        check('unlimited capacity and waitlist both retained', (await page.locator('main').textContent()).includes('제한 없음') && (await page.locator('main').textContent()).includes('20명'));
-        await capture('10-unlimited-waitlist');
+        await setup('form.publish', { expectedFormVersion: (await bootstrap()).workspaces[boundaryId].formVersion });
+        const boundary = `${f.baseUrl}/console/events/${boundaryId}`;
+        await page.goto(boundary); await home.waitFor();
+        check('people waiting and people to approve are both kept without a limit', /333명/.test(await page.locator('[data-task="pending"]').innerText()) && /20명/.test(await page.locator('[data-task="waiting"]').innerText()) && /정원 제한이 없어/.test(await page.locator('[data-task="waiting"]').innerText()));
+        await capture('12-thousand-people');
         const event = (await bootstrap()).events.find(e => e.id === boundaryId);
         await setup('event.update', { name: event.name, slug: event.slug, date: event.date, start: event.start, end: event.end, clientId: event.clientId || '', capacity: 1234567890 });
         for (const size of [320, 390, 768, 1024, 1280]) {
           await page.setViewportSize({ width: size, height: 900 });
-          await page.reload(); await overview();
-          await page.locator(':is(section,[role="region"])[aria-labelledby="event-metrics-heading"] :is(a[class*="_countMain"], a[class*="_mini"]) strong').first().waitFor();
-          const values = await page.locator(':is(section,[role="region"])[aria-labelledby="event-metrics-heading"] :is(a[class*="_countMain"], a[class*="_mini"]) strong').allTextContents();
-          check(`${size} four-digit counts and full long capacity retained`, values.some(v => v.replaceAll(',', '').includes('1000')) && (await page.locator('main').textContent()).replaceAll(',', '').includes('1234567890'), { values, section: await page.locator('main').innerText().then(t => t.slice(0, 700)) });
-          const numbers = await page.locator(':is(section,[role="region"])[aria-labelledby="event-metrics-heading"] :is(a[class*="_countMain"], a[class*="_mini"]) strong').evaluateAll(nodes => nodes.map(e => {
+          await page.goto(boundary); await home.waitFor();
+          await settleLayout(page);
+          const numbers = await home.locator('ul[aria-label="참가자"] a b, section[aria-labelledby="home-entry"] b').evaluateAll(nodes => nodes.map(e => {
             const range = document.createRange(); range.selectNodeContents(e);
-            return { value: e.textContent, lines: range.getClientRects().length, textWidth: range.getBoundingClientRect().width, available: e.clientWidth };
+            return { value: e.textContent, lines: range.getClientRects().length, right: Math.round(range.getBoundingClientRect().right), room: Math.round(e.closest('a, section').getBoundingClientRect().right) };
           }));
-          check(`${size} numbers remain readable atomic units`, numbers.every(n => n.lines === 1 && n.textWidth <= n.available + 1), numbers);
-          check(`${size} long values fit actual viewport`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+          check(`${size} four-digit counts stay on one line inside their box`, numbers.some(n => n.value === '1,000') && numbers.every(n => n.lines === 1 && n.right <= n.room), numbers);
+          check(`${size} home fits the screen`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+          await page.goto(`${boundary}/form`); await form.waitFor();
+          await settleLayout(page);
+          check(`${size} a very large limit is shown whole`, (await linkRow.innerText()).includes('신청 1,000명 / 정원 1,234,567,890명') && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), await linkRow.innerText());
           if ([320, 1280].includes(size)) await page.screenshot({ path: `${OUT}/boundary-counts-${size}.png`, fullPage: true });
         }
       }
@@ -346,20 +303,11 @@ async function main() {
     check('no browser runtime errors', errors.length === 0, errors);
   } catch (e) {
     failure = String(e.stack || e);
-    if (browser) {
-      let index = 0;
-      for (const context of browser.contexts()) for (const page of context.pages()) {
-        await page.screenshot({ path: `${OUT}/failure-${index}.png`, fullPage: true }).catch(() => {});
-        fs.writeFileSync(`${OUT}/failure-${index++}.txt`, `${page.url()}\n${await page.locator('body').innerText().catch(() => '')}`, { mode: 0o600 });
-      }
-    }
     throw e;
-  }
-  finally {
-    fs.writeFileSync(`${OUT}/verification.json`, JSON.stringify({ ok: !failure, phase: BEFORE ? 'before' : 'after', build: fs.readFileSync('apps/web/.next/BUILD_ID', 'utf8').trim(),
+  } finally {
+    fs.writeFileSync(`${OUT}/verification.json`, JSON.stringify({ ok: !failure, build: fs.readFileSync('apps/web/.next/BUILD_ID', 'utf8').trim(),
       environment: 'isolated API + random PostgreSQL schema; real commands; anonymous public context; no deployed data',
-      caps: { operator: OPERATOR_CAP, participant: 10, keyboard: KEYBOARD_CAP },
-      measurement: 'Each click/fill/key is one operation. Initial goto/login excluded. Scroll gestures are unmeasured (null), not zero. No task time or comprehension claims.',
+      caps: { operator: OPERATOR_CAP, keyboard: KEYBOARD_CAP }, measurement: 'Each press or fill is one operation. No task time or comprehension claims.',
       checks, journeys, renders, states, errors, failure: failure || null }, null, 2), { mode: 0o600 });
     if (browser) await browser.close();
     if (f) await f.close();

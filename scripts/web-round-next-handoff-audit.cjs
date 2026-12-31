@@ -12,7 +12,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openRecipientList } = require('./ui-journey-helpers.cjs');
+const { atStep, pickAnswer, walkSend } = require('./ui-journey-helpers.cjs');
 
 const root = process.env.CAPTURE_DIR || defaultCaptureDir(`round-next/after-${runStamp()}`);
 const baseline = process.env.ROUND_NEXT_BASELINE === '1';
@@ -193,19 +193,17 @@ async function main() {
         pass(`approval-next-action-target-${width}`, { bounds, overflow });
       }
       await page.setViewportSize({ width: 1280, height: 900 });
-      const before = fixture.gateway.commands.filter(c => ['message.create', 'message.create-reviewed'].includes(c.command)).length;
+      const before = fixture.gateway.commands.filter(c => c.command.startsWith('message.create')).length;
       await handoff.click();
-      // Reopened 2026-11-24 (owner: 시안 A): a handoff with every recipient valid leaves the 받는 사람 panel folded; the
-      // handed-over recipients and filter are confirmed by opening the panel and its 직접 고르기 list (state-aware, never closing it).
-      await page.getByText('명단에서 2명을 인계받았습니다', { exact: false }).waitFor();
-      await openRecipientList(page);
-      assert.equal(await page.locator('#recipient-status-filter').inputValue(), 'APPROVED');
-      await page.getByRole('list', { name: '참가자 선택', exact: true }).waitFor({ state: 'visible' });
-      const selected = await page.getByRole('list', { name: '참가자 선택', exact: true }).locator('input[type="checkbox"]:checked').count();
-      assert.equal(selected, 2);
-      assert.ok(await page.getByRole('checkbox', { name: /승인 인계 가/ }).isChecked(), 'first approved recipient stays selected');
-      assert.ok(await page.getByRole('checkbox', { name: /승인 인계 나/ }).isChecked(), 'second approved recipient stays selected');
-      assert.equal(fixture.gateway.commands.filter(c => ['message.create', 'message.create-reviewed'].includes(c.command)).length, before);
+      // 넘어온 사람은 다시 묻지 않는다: 마지막 확인에 이름으로 보이고, 눌러 보면 승인한 두 사람만 골라져 있다.
+      const last = await walkSend(page, { body: '승인한 분께 보내는 안내입니다.' });
+      const who = last.getByRole('button', { name: /^받는 사람/ });
+      assert.match(await who.innerText(), /승인 인계 [가나]/);
+      await who.click(); await pickAnswer(page, 'who', 'pick');
+      const chosen = (await atStep(page, 'people')).locator('[data-person]').filter({ has: page.locator('button[aria-pressed="true"]') });
+      const selected = await chosen.count();
+      assert.deepEqual((await chosen.evaluateAll((rows) => rows.map((row) => row.dataset.person))).sort(), [...ids].sort());
+      assert.equal(fixture.gateway.commands.filter(c => c.command.startsWith('message.create')).length, before);
       await shot('message-approved-recipients-1280.png');
       pass('approve-to-composer-filter-and-exact-recipients', { approved: ids.length, selected, automaticMessageWrites: 0 });
     }

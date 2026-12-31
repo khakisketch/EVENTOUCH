@@ -13,7 +13,6 @@ import styles from "./programs.module.css";
 
 type Props = {
   eventId: string;
-  closeHref: (target: string) => string;
   /** 행사 설정 > 사용 기능, where a switched-off type is turned on. */
   settingsHref: string;
   /** Types switched off in 행사 설정; their module tiles are disabled with the reason. */
@@ -30,7 +29,18 @@ function drawFeatureKey(template: EventTemplate): "draw" | "poll" {
   return template.id === "vote" ? "poll" : "draw";
 }
 
-export function TemplateGroups({ eventId, closeHref, settingsHref, isTypeEnabled, isDrawEnabled, disabled, onPickModule, kind }: Props) {
+/** Where a draw-side template leads (the draws screen); module templates open the create dialog instead. */
+export function templateDrawPath(template: EventTemplate, eventId: string): string {
+  const base = `/console/events/${encodeURIComponent(eventId)}`;
+  if (template.action === "module") return `${base}/programs`;
+  return template.id === "vote" ? `${base}/draws/vote` : `${base}/draws${template.query ? `?${template.query}` : ""}${template.hash}`;
+}
+
+export function templateFeatureKey(template: EventTemplate): "draw" | "poll" {
+  return drawFeatureKey(template);
+}
+
+export function TemplateGroups({ eventId, settingsHref, isTypeEnabled, isDrawEnabled, disabled, onPickModule, kind }: Props) {
   const templates = EVENT_TEMPLATES.filter((template) => !kind || templateProgramKind(template) === kind);
   return (
     <div className={styles.templateGroups}>
@@ -45,8 +55,8 @@ export function TemplateGroups({ eventId, closeHref, settingsHref, isTypeEnabled
                   <ProgramTypeIcon type={template.icon} />
                   <span className={styles.templateText}>
                     <b>{template.label}</b>
-                    <span>{off ? "행사 설정에서 이 기능을 켜면 만들 수 있습니다." : template.description}</span>
-                    {off ? <ProductLink variant="ghost" className={styles.templateEnable} href={settingsHref}>기능 켜기</ProductLink> : null}
+                    <span>{off ? "이벤트 진행에서 만들 수 있습니다." : template.description}</span>
+                    {off ? <ProductLink variant="ghost" className={styles.templateEnable} href={settingsHref}>이벤트 진행 열기</ProductLink> : null}
                   </span>
                 </>
               );
@@ -60,7 +70,7 @@ export function TemplateGroups({ eventId, closeHref, settingsHref, isTypeEnabled
                     <span className={`${styles.templateTile} ${styles.templateTileOff}`} aria-disabled="true" data-template={template.id}>{body}</span>
                   ) : (
                     <ProductLink className={styles.templateTile} data-template={template.id}
-                      href={closeHref(template.id === "vote" ? `/console/events/${encodeURIComponent(eventId)}/draws/vote` : `/console/events/${encodeURIComponent(eventId)}/draws${template.query ? `?${template.query}` : ""}${template.hash}`)}>{body}</ProductLink>
+                      href={template.id === "vote" ? `/console/events/${encodeURIComponent(eventId)}/draws/vote` : `/console/events/${encodeURIComponent(eventId)}/draws${template.query ? `?${template.query}` : ""}${template.hash}`}>{body}</ProductLink>
                   )}
                 </li>
               );
@@ -75,8 +85,8 @@ export function TemplateGroups({ eventId, closeHref, settingsHref, isTypeEnabled
 
 export default function TemplateChooser(props: Props & { onClose: () => void }) {
   return (
-    <ConsoleDialog title="프로그램 만들기" titleId="template-dialog-title" wide stickyChrome onClose={props.onClose}
-      description="만들 프로그램의 종류를 고르면 해당 설정이 열립니다.">
+    <ConsoleDialog title="이벤트 만들기" titleId="template-dialog-title" wide onClose={props.onClose}
+      description="어떻게 참여할지 선택하세요. 다음 단계에서 제목과 내용을 정합니다.">
       <TemplateGroups {...props} />
     </ConsoleDialog>
   );

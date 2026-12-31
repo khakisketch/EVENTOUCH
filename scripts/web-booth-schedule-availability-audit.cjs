@@ -58,7 +58,7 @@ async function main() {
       await context.addCookies([{ ...cookieForContext(fixture, 'staff'), url: fixture.baseUrl }]);
       const page = await context.newPage();
       await page.goto(`${fixture.baseUrl}/staff/events/${fixture.eventId}`);
-      await page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스 인증', exact: true }).click();
+      await page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스', exact: true }).click();
       const option = id => page.locator(`#staff-booth option[value="${id}"]`);
       await option('naive').waitFor({ state: 'attached' });
       for (const id of ['naive', 'invalid', 'offset', 'reverse', 'nonstring']) {

@@ -51,14 +51,14 @@ export default function StagePreview({ scene, label, event }: { scene: StageScen
         </div>
         </DeviceFrame>
       ) : scene.kind === "vote" ? (
-        <Phone title="순위 투표" event={event} action="투표하기">
+        <Phone title="팀 투표" event={event} action="투표하기">
           <p>좋아하는 팀 {scene.pickCount}개를 순서대로</p>
           {scene.teams.slice(0, 5).map((team, index) => (
             <div className={styles.phonePick} key={`${team}-${index}`}><i>{index + 1}</i>{team}</div>
           ))}
         </Phone>
       ) : scene.kind === "roulette" ? (
-        <Phone title="룰렛 이벤트" event={event} action="START">
+        <Phone title="룰렛 이벤트" event={event} action="돌리기">
           <div className={styles.wheel} />
           {scene.prizes.slice(0, 3).map((prize) => (
             <div className={styles.phonePrize} key={prize.label}><b>{prize.label}</b><span>{prize.left}</span></div>

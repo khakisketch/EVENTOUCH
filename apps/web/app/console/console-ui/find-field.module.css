@@ -1,0 +1,30 @@
+.find {
+  position: relative;
+  flex: 0 1 300px;
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.find svg {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--s4);
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.find input {
+  inline-size: 100%;
+  min-block-size: 44px;
+  margin: 0;
+  padding-inline-start: 42px;
+}
+
+@media (max-width: 640px) {
+  .find {
+    flex-basis: 100%;
+  }
+}

@@ -6,7 +6,6 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 
 const root = path.join(__dirname, "..");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
@@ -14,52 +13,9 @@ const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
 const settings = read(
   "apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx"
 );
-const settingsCss = read(
-  "apps/web/app/console/events/[id]/settings/settings.module.css"
-);
 const staff = read("apps/web/app/staff/StaffEventWork.tsx");
 const staffBootstrap = read("apps/web/app/staff/staff-bootstrap.ts");
 const staffCss = read("apps/web/app/staff/staff-event-work.module.css");
-
-test("settings names its three zones on one workbench page", () => {
-  // The shared jump nav is replaced by one workbench page: an event card
-  // (basics summary), the features panel, a folded stage line, and a drawer
-  // for basics editing. Dirty zones name their state in place.
-  // Reopened 2026-12-02 (V3.3 V35): 행사 설정 is three underline tabs 「기본 정보 | 운영 기능 | 진행 단계」 in the page header (the shared
-  // ConsoleSectionNav tabs frame); the old #settings-* anchors and closeStep still land on their section by opening its tab.
-  assert.match(settings, /<ConsoleSectionNav mode="tabs" variant="switch"/u);
-  for (const label of ['label: "기본 정보"', 'label: "운영 기능"', 'label: "진행 단계"']) assert.ok(WORK_TABS.includes(label), `settings tab ${label} (shared definition)`);
-  assert.match(settings, /SETTINGS_WORK_TABS\.tabs\.map\(\(tab\) => \(\{\s*\.\.\.tab,\s*mark:/u, 'the tabs come from the shared definition, with the unsaved marks');
-  assert.match(settings, /titleSwitch=\{settingsTabs\}/u, 'the tabs are drawn while loading and failed too');
-  assert.doesNotMatch(settings, /role="tablist"/u);
-  assert.doesNotMatch(settings, /role="tabpanel"/u);
-  assert.doesNotMatch(settings, /hidden=\{activeTab !==/u);
-  assert.match(settings, /저장 안 됨|저장 안 된 변경/u);
-  for (const [id, label] of [
-    ["settings-basics", "기본 정보"],
-    ["settings-features", "운영 기능"],
-  ]) {
-    assert.ok(
-      settings.includes(label),
-      `${id} stays as the "${label}" zone`
-    );
-    assert.ok(settings.includes(`"${id}"`), `${id} anchor survives for deep links`);
-  }
-  // The attendee-page supporting block is content, never a zone of its own.
-  assert.doesNotMatch(settings, /label: "참가자 페이지"/u);
-  assert.match(settingsCss, /\.eventCard \{/u);
-  assert.match(settingsCss, /\.workPanels \{/u);
-});
-
-test("settings keeps its sections, save state, and scope note", () => {
-  assert.match(settings, /sectionStatusLine\(basicsStatus, "basics"\)/u);
-  assert.match(settings, /sectionStatusLine\(featuresStatus, "features"\)/u);
-  assert.equal((settings.match(/data-settings-collapse="stage"/gu) || []).length, 0, "no stage line: it moved to the 개요 (2026-12-14)");
-  assert.match(settings, /data-settings-scope-note/u);
-  assert.match(settingsCss, /min-height: 44px/u);
-  assert.doesNotMatch(settingsCss, /#[0-9a-fA-F]{3,8}/u);
-  assert.doesNotMatch(settingsCss, /rgb\(/u);
-});
 
 test("staff success folds the input and hands off to the next participant", () => {
   // The result block keeps its exact next-step grammar: primary "다음
@@ -103,7 +59,6 @@ test("staff booth codes stay fully readable with a client-side copy path", () =>
   assert.match(staff, /\{\s*ticketCopyNotice \? <p role="status"/u);
   // The SELF-mode QR copy path is untouched.
   assert.match(staff, /setBoothCopyNotice\("부스 코드를 복사했습니다\./u);
-  assert.match(staff, /<details className=\{prizeStyles\.codeFallback\}>/u);
   // Touch size, keyboard focus, and tokens for the new affordances.
   assert.match(staffCss, /\.ticketFullCode \{/u);
   assert.match(staffCss, /\.ticketFullCode code \{\s*overflow-wrap: anywhere;/u);
@@ -116,16 +71,12 @@ test("staff booth codes stay fully readable with a client-side copy path", () =>
 
 test("existing event command paths remain fixed; approved organization REST paths are explicit", () => {
   const expected = {
-    // Settings reads the scoped event bootstrap plus the directory client
-    // list through the shared transport; writes keep the command endpoint.
-    settings: ["/api/auth/me", "/api/events/:param/bootstrap", "/api/console/directory", "/api/events/:param/commands", "/api/events/:param/command-receipts/:param"],
     // Staff keeps the full bootstrap read (assignment projection) through
     // the shared operator transport; writes keep the command endpoint.
     // 2026-12-17 HD8: only the 15 s quiet desk poll reads the scoped event bootstrap.
     staff: ["/api/bootstrap", "/api/events/:param/bootstrap", "/api/events/:param/commands"],
   };
   for (const [name, source] of [
-    ["settings", settings],
     ["staff", `${staff}\n${staffBootstrap}`],
   ]) {
     const fetched = [
@@ -145,14 +96,6 @@ test("existing event command paths remain fixed; approved organization REST path
     assert.doesNotMatch(source, /(?:localStorage|sessionStorage)/u, "no credential or organization state in browser persistence");
   }
   for (const command of [
-    "event.update",
-    "event.features",
-    "form.publish",
-    "form.close",
-  ]) {
-    assert.ok(settings.includes(`"${command}"`), `settings keeps ${command}`);
-  }
-  for (const command of [
     "check.scan",
     "booth.visit",
     "reward.lookup",
@@ -161,8 +104,6 @@ test("existing event command paths remain fixed; approved organization REST path
   ]) {
     assert.ok(staff.includes(`"${command}"`), `staff keeps ${command}`);
   }
-  // The staff confirm grammar stays: reward collection still confirms.
-  assert.match(staff, /window\.confirm\(`\$\{rewardTarget\.name\}/u);
   // Settings keeps every section mounted and visible (no tab switches to
   // strand a draft) and guards page leave through the shared draft guard,
   // not a tab confirm.

@@ -1,9 +1,6 @@
 import SettingsWorkspace from "./SettingsWorkspace";
 
-// Slice 6e: event settings — basics, intake, feature toggles, stage.
-// Attendee page editing lives only in ../page (ThemeWorkspace); settings
-// keeps a status link there. Everything posts through the single command
-// path; server validation and the forward-only stage rules stay authoritative.
+// 행사 설정: 탭 없는 한 화면(owner 2026-12-28). 모든 저장은 기존 명령 한 길로 가고, 검증은 서버가 한다.
 export default async function ConsoleSettingsPage({
   params,
 }: {

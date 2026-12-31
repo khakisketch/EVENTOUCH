@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const { sendJson, readJsonBody, failureMessage } = require('./http');
 const { createClientAddressResolver, developmentLoginEmail } = require('./runtime-security.ts');
 const { reportBackgroundError } = require('./request-observability.ts');
+const { createGate } = require('./event-queue');
 const {
   LEGACY_ORG_ID,
   normalizeOrgId,
@@ -111,9 +112,11 @@ function sessionMaxSeconds(env = process.env) {
 // takeSessionCookieRefresh().
 const REFRESHED_COOKIE_LIMIT = 1000;
 
+// 254 letters is the longest address mail can have. The length is looked at first: the address becomes a key of the
+// throttle table, and the pattern gets slow on a very long text.
 function normalizeEmail(value) {
   const email = String(value || '').trim().toLowerCase();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : '';
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : '';
 }
 
 function tokenHash(token) {
@@ -200,7 +203,7 @@ function invitationRequest(input) {
   }
   const rawEventId = input && input.eventId !== undefined && input.eventId !== null ? String(input.eventId).trim() : '';
   if (role === 'STAFF' && rawEventId) {
-    throw invitationFailure(400, '현장 스태프 초대에는 행사를 지정할 수 없습니다. 수락 후 데스크·부스 배정으로 연결합니다.', { field: 'eventId' });
+    throw invitationFailure(400, '현장 스태프 초대에는 행사를 지정할 수 없습니다. 수락 후 출입구·부스 배정으로 연결합니다.', { field: 'eventId' });
   }
   // AGENCY owns the whole org: an event scope is forbidden (enforced in the
   // transaction, where the actor's ownership is known).
@@ -231,21 +234,15 @@ function createDatabaseAuth(database, options = {}) {
   const clientAddress = createClientAddressResolver(env);
   const devQuickLogin = developmentLoginEmail(env);
 
-  // An override cleared by an administrator always wins, and is consumed by
-  // the very next attempt for that key so a stuck operator can get back in.
-  async function overrideFor(scope, key) {
-    const result = await database.query(
-      `SELECT 1 FROM login_lockout_overrides o
-       WHERE o.key = $1
-         AND o.cleared_at > now() - interval '24 hours'
-       LIMIT 1`,
-      [`${scope}:${key}`]
-    );
-    return result.rowCount > 0;
-  }
+  // The count of wrong answers is read before a password is checked and written after it, so the checks of one address
+  // and of one account wait for each other. Sent together, they would all read the old count.
+  const oneAtATime = createGate();
+  const inTurn = (addressKey, accountKey, check) => (
+    oneAtATime(`address:${addressKey}`, () => oneAtATime(`account:${accountKey}`, check))
+  );
 
+  // An administrator's release deletes the count, so the person starts again from zero; it is no pass for later.
   async function isBlocked(scope, key, rule) {
-    if (await overrideFor(scope, key)) return false;
     const result = await database.query(
       `SELECT failures FROM login_attempts
        WHERE scope = $1 AND key = $2
@@ -262,9 +259,12 @@ function createDatabaseAuth(database, options = {}) {
       `INSERT INTO login_attempts (scope, key, failures, first_failure_at, last_failure_at)
        VALUES ($1, $2, 1, now(), now())
        ON CONFLICT (scope, key) DO UPDATE SET
-         failures = login_attempts.failures + 1,
+         failures = CASE WHEN login_attempts.last_failure_at <= now() - ($3 || ' minutes')::interval
+           THEN 1 ELSE login_attempts.failures + 1 END,
+         first_failure_at = CASE WHEN login_attempts.last_failure_at <= now() - ($3 || ' minutes')::interval
+           THEN now() ELSE login_attempts.first_failure_at END,
          last_failure_at = now()`,
-      [scope, key]
+      [scope, key, String(rule.windowMinutes)]
     );
     // Rows outside the window can never block anything again. Prune ONLY the
     // login scopes: the table is shared with the recovery throttle
@@ -283,7 +283,9 @@ function createDatabaseAuth(database, options = {}) {
   // operators out of their own product, so the throttle is treated as a
   // defence rather than a dependency: its absence degrades to "no
   // throttling", never to "no login". Startup migrates, so this only
-  // guards a stale schema reached some other way.
+  // guards a stale schema reached some other way. Any other failure of
+  // these tables stays a failure: it must never switch the throttle off.
+  const tableMissing = (error) => error?.code === '42P01';
   let throttleAvailable = true;
 
   async function withThrottle(operation, fallback) {
@@ -291,7 +293,7 @@ function createDatabaseAuth(database, options = {}) {
     try {
       return await operation();
     } catch (error) {
-      if (/login_attempts|login_lockout_overrides/.test(String(error && error.message))) {
+      if (tableMissing(error)) {
         throttleAvailable = false;
         process.stderr.write(
           '[eventouch] login throttle unavailable (migration missing); login continues without throttling\n'
@@ -341,6 +343,26 @@ function createDatabaseAuth(database, options = {}) {
     }
     if (!verifyPassword(passwordValue, account.password_hash)) return null;
     return publicAccount(account);
+  }
+
+  // One sign-in attempt: read the count, check the password, write the count.
+  function attemptLogin(req, emailValue, passwordValue) {
+    const email = normalizeEmail(emailValue);
+    const address = clientAddress(req);
+    return inTurn(address, email || `absent:${address}`, async () => {
+      const { accountKey, blocked } = await throttleState(req, email);
+      if (blocked) return { blocked };
+      const user = await authenticate(emailValue, passwordValue);
+      if (user) {
+        await clearFailures('account', accountKey);
+        await clearFailures('address', address);
+        return { user };
+      }
+      if (!(await setupState()).ready) return { setupRequired: true };
+      await recordFailureSafely('account', accountKey);
+      await recordFailureSafely('address', address);
+      return {};
+    });
   }
 
   // Sessions carry the server-verified org selection. The org stored here is
@@ -687,6 +709,7 @@ function createDatabaseAuth(database, options = {}) {
     try {
       await requireEventInOrg(client, eventId, orgId);
     } catch (error) {
+      if (!error.status) throw error; // the database failed; the invitation is still good
       throw Object.assign(new Error('초대 정보를 확인할 수 없습니다'), { status: 409 });
     }
   }
@@ -901,7 +924,7 @@ function createDatabaseAuth(database, options = {}) {
             const { requireEventInOrg } = require('./tenancy');
             await requireEventInOrg(client, request.eventId, org.orgId);
           } catch (error) {
-            if (error && error.code === 'ORGANIZATION_CONTEXT_CHANGED') throw error;
+            if (!error.status || error.code === 'ORGANIZATION_CONTEXT_CHANGED') throw error; // without a status the database failed
             throw invitationFailure(404, '행사를 찾을 수 없습니다');
           }
           const eventResult = await client.query('SELECT payload FROM events WHERE id = $1 LIMIT 1', [request.eventId]);
@@ -1083,7 +1106,11 @@ function createDatabaseAuth(database, options = {}) {
   // change (every other session of the account is revoked) and retires
   // outstanding recovery bearers. The receipt is the audit record: command,
   // actor and account id, never any password value.
-  async function changeOwnPassword(user, { currentPassword, newPassword, commandId: commandIdValue, clientIp, sessionToken }) {
+  const changeOwnPassword = (user, input) => (
+    inTurn(`pw:${input.clientIp}`, `pw:${user.id}`, () => replaceOwnPassword(user, input))
+  );
+
+  async function replaceOwnPassword(user, { currentPassword, newPassword, commandId: commandIdValue, clientIp, sessionToken }) {
     const command = commandIdentifier(commandIdValue);
     if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 200) {
       throw invitationFailure(400, '새 비밀번호를 8~200자로 입력하세요', { field: 'newPassword' });
@@ -1636,9 +1663,16 @@ function createDatabaseAuth(database, options = {}) {
         sendJson(res, 400, { error: error.message });
         return;
       }
-      const email = normalizeEmail(body && body.email);
-      const throttle = await throttleState(req, email);
-      if (throttle.blocked) {
+      let attempt;
+      try {
+        attempt = await attemptLogin(req, body && body.email, body && body.password);
+      } catch (error) {
+        if (!error.status) throw error;
+        sendJson(res, error.status, { error: error.message });
+        return;
+      }
+      const { user } = attempt;
+      if (attempt.blocked) {
         // Same wording as an ordinary credential failure on purpose: telling
         // an attacker that a lockout is in progress turns it into a signal.
         sendJson(res, 429, {
@@ -1647,25 +1681,17 @@ function createDatabaseAuth(database, options = {}) {
         });
         return;
       }
-      const user = await authenticate(body && body.email, body && body.password);
-      if (!user) {
-        const state = await setupState();
-        if (!state.ready) {
-          sendJson(res, 503, {
-            error: '운영자 계정이 아직 설정되지 않았습니다.',
-            setupRequired: true,
-          });
-          return;
-        }
+      if (attempt.setupRequired) {
+        sendJson(res, 503, {
+          error: '운영자 계정이 아직 설정되지 않았습니다.',
+          setupRequired: true,
+        });
+        return;
       }
       if (!user) {
-        await recordFailureSafely('account', throttle.accountKey);
-        await recordFailureSafely('address', throttle.address);
         sendJson(res, 401, { error: '이메일 또는 비밀번호를 확인하세요' });
         return;
       }
-      await clearFailures('account', throttle.accountKey);
-      await clearFailures('address', throttle.address);
       let token;
       try {
         token = await createSession(user.id, null, { recordLogin: true });
@@ -1822,7 +1848,7 @@ function createDatabaseAuth(database, options = {}) {
           organizationId: actor.organizationId,
         });
       } catch (error) {
-        if (/login_attempts|login_lockout_overrides/.test(String(error && error.message))) {
+        if (tableMissing(error)) {
           sendJson(res, 200, { attempts: [], overrides: [], unmigrated: true, actor: actor.id });
           return;
         }
@@ -1997,7 +2023,8 @@ function createDatabaseAuth(database, options = {}) {
         });
         sendJson(res, 200, { ok: true });
       } catch (error) {
-        sendJson(res, error.status || 401, { error: failureMessage(error, '복구 링크를 확인하세요') });
+        // A bad link always carries a status. Anything else is a failure here, and the link is still good.
+        sendJson(res, error.status || 500, { error: failureMessage(error, '비밀번호를 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요') });
       }
       return;
     }
@@ -2209,7 +2236,7 @@ function createDatabaseAuth(database, options = {}) {
         // A lost select race answers with the CURRENT session state (never a
         // silent revert): same shape as success plus the error/code.
         if (error && error.stateRefresh) {
-          const current = await sessionFromCookie(req.headers.cookie).catch(() => null);
+          const current = await sessionFromCookie(req.headers.cookie); // null: signed out. A failed read is a 500.
           sendJson(res, error.status || 409, {
             error: failureMessage(error, '조직을 선택하지 못했습니다'),
             code: 'ORGANIZATION_CONTEXT_CHANGED',
@@ -2299,7 +2326,8 @@ function createDatabaseAuth(database, options = {}) {
           return;
         }
         try {
-          const currentUser = await sessionFromCookie(req.headers.cookie).catch(() => null);
+          // Nobody signed in is null. A failed read must not tell a signed-in person to sign in.
+          const currentUser = await sessionFromCookie(req.headers.cookie);
           const account = await acceptInvitation(token, body && body.password, currentUser);
           sendJson(res, 201, { account });
         } catch (error) {
@@ -2333,8 +2361,8 @@ function createDatabaseAuth(database, options = {}) {
     try {
       org = await database.transaction(async (client) => resolveActorOrg(client, actor, { requireHeaders: false }));
     } catch (error) {
-      sendJson(res, error.status || 403, Object.assign(
-        { error: failureMessage(error, '조직 구성원만 잠금을 해제할 수 있습니다') },
+      sendJson(res, error.status || 500, Object.assign(
+        { error: failureMessage(error, '잠금을 해제하지 못했습니다. 잠시 뒤 다시 시도하세요') },
         error.code ? { code: error.code } : null
       ));
       return;

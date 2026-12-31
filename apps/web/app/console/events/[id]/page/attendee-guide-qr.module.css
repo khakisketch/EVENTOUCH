@@ -1,98 +1,4 @@
-.preview {
-  display: grid;
-  justify-items: center;
-  gap: var(--s3);
-  min-width: 0;
-  padding: var(--s2) 0;
-  text-align: center;
-}
-
-.eventName {
-  max-width: 28ch;
-  margin: 0;
-  font-size: var(--text-lg);
-  line-height: 1.35;
-  font-weight: var(--fw-heavy);
-  overflow-wrap: anywhere;
-}
-
-.qrFrame,
-.printQrFrame {
-  display: grid;
-  place-items: center;
-  width: fit-content;
-  max-width: 100%;
-  padding: var(--s6);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--paper);
-}
-
-.qrFrame svg {
-  display: block;
-  width: min(256px, calc(100vw - 128px));
-  height: auto;
-  aspect-ratio: 1;
-}
-
-.addressLabel {
-  justify-self: stretch;
-  margin: var(--s1) 0 calc(var(--s1) * -1);
-  font-size: var(--text-sm);
-  font-weight: var(--fw-strong);
-  text-align: start;
-}
-
-.address {
-  width: 100%;
-  min-height: 48px;
-  padding: var(--s2) var(--s3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-ctl);
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--text-md);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  text-align: start;
-}
-
-.address:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
-
-.openLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s1);
-  min-height: 44px;
-  color: var(--brand-text);
-  font-weight: var(--fw-strong);
-  text-decoration: none;
-}
-
-.openLink:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 3px;
-}
-
-.copyMessage {
-  min-height: 1.5em;
-  color: var(--ink);
-  font-size: var(--text-sm);
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--s2);
-}
-
+/* 화면에서는 보이지 않고 인쇄할 때만 한 장이 된다. */
 .printSheet {
   display: none;
 }
@@ -153,10 +59,10 @@
   }
 
   .printQrFrame {
+    display: grid;
+    place-items: center;
     align-self: center;
     padding: 16mm;
-    border: 0;
-    border-radius: 0;
   }
 
   .printQrFrame svg {

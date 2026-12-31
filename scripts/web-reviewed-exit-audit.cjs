@@ -6,7 +6,8 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
+const { answerLeave, openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 const before = process.argv.includes('--before');
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -31,7 +32,7 @@ async function main() {
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     await page.locator('#roster-search').fill(person.name);
-    await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
+    await personButton(page, person.name).click();
     const dialog = page.getByRole('dialog', { name: person.name });
     await dialog.getByText(/입장 중/).first().waitFor();
     for (const width of [1280, 390]) {
@@ -40,7 +41,7 @@ async function main() {
     }
     if (before) {
       await openSheetMoreMenu(dialog, { optional: true });
-      assert.equal(await dialog.getByRole('menuitem', { name: '확인 후 퇴장 기록' }).count(), 0);
+      assert.equal(await dialog.getByRole('button', { name: '확인 후 퇴장 기록' }).count(), 0);
       console.log('Confirmed: no reviewed exit path for inconsistent attendee');
       return;
     }
@@ -54,11 +55,11 @@ async function main() {
     const limited = await limitedContext.newPage();
     await limited.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     await limited.locator('#roster-search').fill(person.name);
-    await limited.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
+    await personButton(limited, person.name).click();
     const limitedDialog = limited.getByRole('dialog', { name: person.name });
     await limitedDialog.waitFor();
     await openSheetMoreMenu(limitedDialog, { optional: true });
-    assert.equal(await limitedDialog.getByRole('menuitem', { name: '확인 후 퇴장 기록' }).count(), 0);
+    assert.equal(await limitedDialog.getByRole('button', { name: '확인 후 퇴장 기록' }).count(), 0);
     await limitedContext.close();
     const onsiteId = `onsite-${crypto.randomUUID()}`;
     await f.helpers.insertAccount(f.harness.database, { id: onsiteId, role: 'MANAGER', name: '합성 현장 담당', email: `${onsiteId}@example.test`, orgId: f.helpers.LEGACY_ORG });
@@ -69,10 +70,10 @@ async function main() {
     const onsitePage = await onsiteContext.newPage();
     await onsitePage.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     await onsitePage.locator('#roster-search').fill(person.name);
-    await onsitePage.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
+    await personButton(onsitePage, person.name).click();
     const onsiteDialog = onsitePage.getByRole('dialog', { name: person.name });
     await openSheetMoreMenu(onsiteDialog);
-    await onsiteDialog.getByRole('menuitem', { name: '확인 후 퇴장 기록', exact: true }).waitFor();
+    await onsiteDialog.getByRole('button', { name: '확인 후 퇴장 기록', exact: true }).waitFor();
     assert.equal(await onsiteDialog.getByLabel(`${person.name} 상태 변경`).count(), 0);
     await onsiteContext.close();
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -83,7 +84,7 @@ async function main() {
       return route.continue();
     });
     await openSheetMoreMenu(dialog);
-    await dialog.getByRole('menuitem', { name: '확인 후 퇴장 기록', exact: true }).click();
+    await dialog.getByRole('button', { name: '확인 후 퇴장 기록', exact: true }).click();
     const review = page.getByRole('dialog', { name: '확인 후 퇴장 기록' });
     await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '최신 기록 다시 확인');
     await review.getByRole('button', { name: '최신 기록 다시 확인' }).click();
@@ -108,8 +109,7 @@ async function main() {
     const reason = '현장 책임자가 실제 퇴장을 확인';
     await review.getByLabel('확인 사유').fill(reason);
     await review.getByRole('button', { name: '닫기', exact: true }).click();
-    await review.getByText(/작성한 퇴장 확인 사유가 사라집니다/).waitFor();
-    await review.getByRole('button', { name: '계속 작업', exact: true }).click();
+    await answerLeave(page, '계속하기');
     assert.equal(await review.getByLabel('확인 사유').inputValue(), reason);
     await review.getByLabel('이 참가자가 실제로 퇴장한 것을 확인했습니다.').check();
     // The participant changes after the operator opened the review.
@@ -140,8 +140,7 @@ async function main() {
     await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '서버 처리 확인');
     await page.screenshot({ path: path.join(out, 'uncertain-1280.png'), fullPage: true });
     await review.getByRole('button', { name: '닫기', exact: true }).click();
-    await review.getByText(/닫은 뒤 처리 결과 확인에서 확인해야 합니다/).waitFor();
-    await review.getByRole('button', { name: '계속 작업', exact: true }).click();
+    await answerLeave(page, '계속하기', { unsure: true });
     await retry.click(); await retry.waitFor();
     await retry.click();
     await review.waitFor({ state: 'hidden', timeout: 20000 });
@@ -152,14 +151,6 @@ async function main() {
     assert.equal(final.checks[0].reason, reason);
     await page.getByText(/퇴장 기록을 저장했습니다/).waitFor();
     assert.equal(await page.evaluate(id => Object.keys(localStorage).some(key => key.endsWith(id)), ids[0]), false, 'success does not resurrect a receipt pointer');
-    const overview = await context.newPage();
-    await overview.goto(`${f.baseUrl}/console/events/${f.eventId}`, { waitUntil: 'networkidle' });
-    await overview.locator('#event-metrics-heading').waitFor(); // V3.3: the h1 is the event name; the board heading marks the loaded overview
-    // V3.3 V20: the manager overview no longer lists recent entries (the 「운영자 확인」 desk label lives only in the assigned-desk list), so the
-    // saved REVIEWED_EXIT record is asserted above in the workspace and the overview must not draw a recent-entries block for it.
-    assert.equal(await overview.locator('#event-recent-heading').count(), 0, 'the manager overview has no recent-entries block');
-    await overview.close();
-
     // A second lost response can be resolved from another tab without
     // sending another exit request; the original dialog can then refresh.
     const person2 = final.participants[1];
@@ -171,10 +162,10 @@ async function main() {
     await f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(secondState)]);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     await page.locator('#roster-search').fill(person2.name);
-    await page.getByRole('row').filter({ hasText: '승인 대기' }).getByRole('button', { name: `${person2.name} 참가자 상세`, exact: true }).click();
+    await page.getByRole('row').filter({ hasText: '승인 대기' }).locator('button[data-roster-detail]').click();
     const secondDialog = page.getByRole('dialog', { name: person2.name });
     await openSheetMoreMenu(secondDialog);
-    await secondDialog.getByRole('menuitem', { name: '확인 후 퇴장 기록', exact: true }).click();
+    await secondDialog.getByRole('button', { name: '확인 후 퇴장 기록', exact: true }).click();
     const secondReview = page.getByRole('dialog', { name: '확인 후 퇴장 기록' });
     await secondReview.getByText(/표시된 이름·소속·연락처가 같은 참가자가 있습니다/).waitFor();
     assert.equal(await secondReview.getByRole('button', { name: '퇴장 기록', exact: true }).isDisabled(), true);

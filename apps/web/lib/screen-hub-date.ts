@@ -14,13 +14,6 @@ function dayLabel(year: number, month: number, day: number, now: Date): string |
   return `${prefix}${month}월 ${day}일 (${WEEKDAYS[probe.getUTCDay()]})`;
 }
 
-/** "2027-01-16" -> "2027년 1월 16일 (토)"; anything else is returned unchanged. */
-export function formatDay(value: string, now: Date = new Date()): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!match) return value;
-  return dayLabel(Number(match[1]), Number(match[2]), Number(match[3]), now) ?? value;
-}
-
 /** An ISO instant in the browser's time zone: "11월 24일 (화) 오후 3:07". */
 export function formatDayTime(value: string, now: Date = new Date()): string {
   const time = Date.parse(value);

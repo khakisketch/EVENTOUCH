@@ -30,7 +30,7 @@ const SHORTCUTS: ReadonlyArray<{ label: string; icon: LandingIconName; needsTick
   { label: "공지사항", icon: "notice" },
   { label: "럭키드로우 번호", icon: "gift", needsTicket: true },
   { label: "룰렛 이벤트", icon: "spark", needsTicket: true },
-  { label: "순위 투표", icon: "vote", needsTicket: true },
+  { label: "팀 투표", icon: "vote", needsTicket: true },
 ];
 
 const STAFF_TOOLS: ReadonlyArray<{ label: string; icon: LandingIconName }> = [
@@ -119,23 +119,23 @@ export default function ProductPreview({ variant }: { variant: Variant }) {
 
   if (variant === "report") {
     return (
-      <div className={styles.report} role="img" aria-label="결과 보고서 구성 예시. 보고서 목록과 PPTX 내보내기, 입장률 분석">
+      <div className={styles.report} role="img" aria-label="결과 보고서 구성 예시. 보고서 목록과 PDF 저장, 입장률 분석">
         <div className={styles.reportPage}>
           <p className={styles.crumb}>행사 / 파트너 컨퍼런스</p>
-          <p className={styles.titleRow}><span className={styles.title}>결과 보고서</span><span>기간 분석</span></p>
+          <p className={styles.titleRow}><span className={styles.title}>결과 보고서</span><span>통계</span></p>
           <p className={styles.tabRow}><span>행사 마감</span><b>보고서</b></p>
           <div className={styles.reportBody}>
             <div className={styles.docs}>
               <p className={styles.docsHead}><b>보고서</b><span className={styles.primaryButton}>보고서 만들기</span></p>
-              <p className={styles.help}>생성 시점 고정 · 파일 전달 후 공유 완료 기록</p>
+              <p className={styles.help}>생성 시점 고정 · 슬라이드를 고쳐 PDF로 저장</p>
               <div className={styles.doc}>
                 <i><LandingIcon name="file" size={18} /></i>
                 <span><b>파트너 컨퍼런스 운영 결과</b><small>버전 1 · 생성 시점 고정</small></span>
-                <span className={styles.statePill}>공유 완료 기록</span>
+                <span className={styles.statePill}>작성 중</span>
               </div>
               <p className={styles.exportRow}>
-                <span className={styles.ghostButton}><LandingIcon name="download" size={14} />PPTX로 내보내기</span>
-                <span className={styles.ghostButton}>인쇄·PDF</span>
+                <span className={styles.ghostButton}><LandingIcon name="download" size={14} />PDF 저장</span>
+                <span className={styles.ghostButton}>미리보기</span>
               </p>
             </div>
             <div className={styles.analysis}>
@@ -203,12 +203,12 @@ export default function ProductPreview({ variant }: { variant: Variant }) {
   }
 
   return (
-    <div className={`${styles.phone} ${styles.staff}`} role="img" aria-label="스태프 현장 화면 구성 예시. 입장 데스크 선택, 카메라 스캔, 코드 입력·명단 찾기·최근 처리">
+    <div className={`${styles.phone} ${styles.staff}`} role="img" aria-label="스태프 현장 화면 구성 예시. 출입구 선택, 카메라 스캔, 코드 입력·명단 찾기·최근 처리">
       <div className={styles.staffTop}>
         <LandingIcon name="back" size={18} /><span>파트너 컨퍼런스</span><LandingIcon name="more" size={18} />
       </div>
-      <p className={styles.station}><b>입장 데스크 A</b><LandingIcon name="down" size={16} /></p>
-      <p className={styles.modeSwitch}><b>데스크 체크인</b><span>부스 인증</span></p>
+      <p className={styles.station}><b>정문 · 입장</b><LandingIcon name="down" size={16} /></p>
+      <p className={styles.modeSwitch}><b>출입구</b><span>부스</span></p>
       <div className={styles.viewfinder}>
         <i /><i /><i /><i />
         <span className={styles.scanLine} />

@@ -17,6 +17,7 @@ import BottomAction from "../ui/BottomAction";
 import { DEFAULT_ATTENDEE_THEME, type AttendeeTheme } from "../event-theme";
 import { readPublicEventContext } from "../../../../lib/public-event-context";
 import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
+import ContactText from "../ui/ContactText";
 import { noTicketHereNote, organizerContactLine, TICKET_BROWSER_NOTE } from "../attendee-guidance";
 import type { SignupAvailability } from "../signup-availability";
 import type { PublicEventContext as EventContext } from "../../../../lib/public-event-context";
@@ -222,14 +223,12 @@ function rememberRejectedTicket(slug: string): void {
   markTicketRejected(slug);
 }
 
-export default function TicketView({ slug, initialTicket = "", mode = "ticket", theme = DEFAULT_ATTENDEE_THEME, embedded = false, openApplication = false, onOpenPlay, signup = null, docked = false, sample = false }: {
+export default function TicketView({ slug, initialTicket = "", mode = "ticket", theme = DEFAULT_ATTENDEE_THEME, openApplication = false, onOpenPlay, signup = null, docked = false, sample = false }: {
   slug: string;
   initialTicket?: string;
   /** Compatibility: "application" is the same ticket with the application details opened. */
   mode?: "ticket" | "application";
   theme?: AttendeeTheme;
-  /** Inside the attendee home: the home header is the screen's h1, so the pass carries no second title. */
-  embedded?: boolean;
   /** Opens the application details under the pass (?view=application). */
   openApplication?: boolean;
   onOpenPlay?: () => void;
@@ -242,8 +241,6 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
 }) {
   const wantsApplication = openApplication || mode === "application";
   const applicationRef = useRef<HTMLDetailsElement>(null);
-  // Inside the home the header already holds the screen's h1, so this view's own titles are second-level.
-  const Heading = embedded ? "h2" : "h1";
   const [state, setState] = useState<TicketState>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
   // Keep the last confirmed receipt or QR visible while refreshing.
@@ -617,10 +614,10 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
         <span className={styles.messageIcon} data-tone="wait"><AttendeeIcon name="ticket" size={26} /></span>
         {/* Same state, same words as the home entries: the attendee has no
             ticket here, and the way forward is the same everywhere. */}
-        <Heading>티켓이 확인되지 않습니다</Heading>
+        <h2>티켓이 확인되지 않습니다</h2>
         <AttendeeStateMessage kind="info" icon="ticket" className={styles.messageInline} title={!storageAvailable ? "이 화면에서 티켓이 확인되지 않습니다." : "이 브라우저에서 티켓을 찾지 못했습니다."}>
           {!storageAvailable ? null : recoveryBlocked
-            ? noTicketHereNote(organizerContact)
+            ? <ContactText>{noTicketHereNote(organizerContact)}</ContactText>
             : "신청할 때 쓴 연락처를 인증하면 다시 열 수 있습니다."}
           {signup && signup.kind !== "open" ? ` ${signup.title}` : ""}
         </AttendeeStateMessage>
@@ -643,7 +640,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
     return (
       <section className={`${styles.ticketCard} ${styles.ticketMessage} ${styles.passMessage}`}>
         <span className={styles.messageIcon} data-tone="bad"><AttendeeIcon name="info" size={26} /></span>
-        <Heading>티켓을 사용할 수 없습니다</Heading>
+        <h2>티켓을 사용할 수 없습니다</h2>
         <AttendeeStateMessage kind="error" className={styles.messageInline} title={state.message}>
           {state.canRecover
             ? `새 티켓 안내 링크를 확인하세요. ${recoveryBlocked
@@ -686,7 +683,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
   const applicationDetails = (
     <details className={styles.applicationDetails} ref={applicationRef} open={wantsApplication || undefined}>
       <summary data-disclosure-indicator="">내 신청 정보</summary>
-      <p className={styles.applicationNote}>신청한 정보를 확인할 수 있습니다. 변경이 필요하면 {organizerContactLine(state.contact, "행사 운영자에게 문의하세요.")}</p>
+      <p className={styles.applicationNote}>신청한 정보를 확인할 수 있습니다. 변경이 필요하면 <ContactText>{organizerContactLine(state.contact, "행사 운영자에게 문의하세요.")}</ContactText></p>
       {state.application.length ? <dl className={styles.applicationList}>
         {state.application.map((row, index) => <div key={`${row.label}-${index}`}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
       </dl> : <p className={styles.applicationNote}>표시할 신청 정보가 없습니다.</p>}
@@ -695,9 +692,9 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
   // The one place that explains where the ticket opens again (every other screen points here).
   // True boundary: the browser that registered, not the tab (see attendee-guidance.ts).
   const recoveryNote = state.ticket ? !storageAvailable ? (
-    <p className={styles.ticketRecovery}>이 브라우저에서 티켓 보관이 차단되어 있습니다. 이 화면을 벗어나거나 새로고침하면 티켓을 다시 확인해야 할 수 있습니다. {state.ended ? "" : "입장 QR 화면을 캡처해 두세요. "}{organizerContactLine(state.contact)}</p>
+    <p className={styles.ticketRecovery}>이 브라우저에서 티켓 보관이 차단되어 있습니다. 이 화면을 벗어나거나 새로고침하면 티켓을 다시 확인해야 할 수 있습니다. {state.ended ? "" : "입장 QR 화면을 캡처해 두세요. "}<ContactText>{organizerContactLine(state.contact)}</ContactText></p>
   ) : recoveryBlocked ? (
-    <p className={styles.ticketRecovery}>{state.ended ? "이 브라우저에서는 티켓을 다시 열 수 있습니다. 다른 기기나 시크릿 창에서는 열리지 않습니다." : TICKET_BROWSER_NOTE} {organizerContactLine(state.contact)}</p>
+    <p className={styles.ticketRecovery}>{state.ended ? "이 브라우저에서는 티켓을 다시 열 수 있습니다. 다른 기기나 시크릿 창에서는 열리지 않습니다." : TICKET_BROWSER_NOTE} <ContactText>{organizerContactLine(state.contact)}</ContactText></p>
   ) : (
     <p className={styles.ticketRecovery}>
       이 브라우저에서는 티켓을 다시 열 수 있습니다. 다른 기기나 시크릿 창에서는{" "}
@@ -722,8 +719,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
       <section className={`${styles.ticketCard} ${styles.pass}`}>
         {/* The pass: the event's own banner first, then the band that carries
             the state and the name read at a glance. */}
-        {/* Reopened 2026-11-20: the strip is always the short one, so the whole QR stays above the fixed bottom bar on a 390x844 phone. */}
-        <EventBanner theme={theme} title={state.eventName} kicker={embedded ? undefined : <h1>모바일 티켓</h1>} compact />
+        <EventBanner theme={theme} title={state.eventName} />
         {state.ended ? <p className={styles.ticketEnded} role="status">행사가 종료되었습니다.</p> : null}
         <header className={styles.ticketBand} data-tone={tone} data-compact={!usable || undefined}>
           <p className={styles.ticketEntryState} aria-live="polite" data-tone={tone}>
@@ -761,7 +757,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
                 {rechecking ? "확인 중입니다" : "상태 다시 확인"}
               </ProductButton>
             </p>
-            {docked ? null : <BottomAction label="다음 행동" primary={onOpenPlay ? { label: "참여하기", onClick: onOpenPlay } : { label: "참여하기", href: `/event/${encodeURIComponent(slug)}/home?view=play` }} />}
+            {docked ? null : <BottomAction label="다음 행동" primary={onOpenPlay ? { label: "참여하기", onClick: onOpenPlay } : { label: "참여하기", href: `/event/${encodeURIComponent(slug)}/program` }} />}
           </>
         ) : (
           <>

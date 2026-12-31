@@ -69,6 +69,16 @@ export async function fetchAttendeeTicket<T>(
   return { res, data };
 }
 
+/** 이 탭에 있는 내 티켓. 없거나 거절된 티켓이면 빈 글자다. 저장된 것을 바꾸지 않는다. */
+export function tabTicket(slug: string): string {
+  return isTicketRejected(slug) ? "" : getAllowedTicketForTab(slug) || readStoredTicket(slug);
+}
+
+/** 화면이 티켓을 받아들이는 일과 따로, 본인의 것(경품, 투표, 룰렛 결과)만 한 번 읽는다. */
+export function readTabTicket<T>(slug: string, ticket: string, signal: AbortSignal) {
+  return fetchAttendeeTicket<T>(slug, { ticket, allowSession: false, storageUsable: ticketStorageAvailable(slug), signal });
+}
+
 /**
  * The server answered 404 for a ticket we sent: stop replaying it on the next
  * load. A dropped connection must NOT call this (it keeps the stored bearer

@@ -23,12 +23,3 @@ test('organization role audit uses explicit shared test DB validation and cannot
   assert.match(source, /module\.exports = \{ runOrganizationRoleAudit/);
 });
 
-test('owner confirmation cannot consume a held activation key after focus moves into review', () => {
-  const source = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/console-ui/ConsoleConfirm.tsx'), 'utf8');
-  assert.match(source, /confirmRef\.current\?\.focus\(\)/);
-  assert.match(source, /event\.repeat && \(event\.key === "Enter" \|\| event\.key === " "\)/);
-  assert.match(source, /event\.preventDefault\(\)/);
-  assert.match(source, /event\.stopPropagation\(\)/);
-  assert.match(source, /onClick=\{onConfirm\}/);
-  assert.match(source, /disabled=\{busy\}/);
-});

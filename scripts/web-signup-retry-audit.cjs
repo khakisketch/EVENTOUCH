@@ -6,7 +6,6 @@
 for (const key of ['SOLAPI_API_KEY', 'SOLAPI_API_SECRET', 'SOLAPI_SENDER', 'SOLAPI_KAKAO_PFID']) delete process.env[key];
 process.env.EVENTOUCH_SMS_MOCK = '1';
 const assert = require('node:assert/strict');
-const { selectSavedReport } = require('./ui-journey-helpers.cjs');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
@@ -16,6 +15,7 @@ const axe = require('axe-core').source;
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { confirmInitialStaffDesk, typeTicket } = require('./audit-staff-direction.cjs');
+const { answerAsk, fillApplication, sendApplication, waitForAsk } = require('./audit-apply.cjs');
 
 const OUT = process.env.EVENTOUCH_CAPTURE_ROOT
   ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'signup-retry')
@@ -65,17 +65,16 @@ async function main() {
         return route.continue();
       });
       await page.goto(`${fixture.baseUrl}/event/${fixture.slug}/register`);
-      await page.locator('#field-name').fill('재확인 검증 참가자');
-      await page.locator('#field-phone').fill(scenario.phone);
-      if (await page.locator('#consent').count()) await page.locator('#consent').check();
-      await page.getByRole('button', { name: '신청하기', exact: true }).click();
-      const notice = page.getByRole('alert').filter({ hasText: '신청 결과를 확인하지 못했습니다' });
+      await fillApplication(page, { name: '재확인 검증 참가자', phone: scenario.phone });
+      await sendApplication(page);
+      // 결과를 모르는 동안에는 화면 전체가 그 말과 「다시 확인」 하나로 바뀐다: 답을 고칠 칸이 없으니 같은 신청만 다시 보낸다.
+      const notice = page.locator('form[data-ask="retry"]');
       await notice.waitFor();
+      const heading = notice.getByRole('heading', { name: '신청 결과를 확인하지 못했습니다', exact: true });
       const retry = page.getByRole('button', { name: '신청 결과 다시 확인', exact: true });
       await retry.waitFor({ state: 'visible' });
-      check(`${scenario.name}: ambiguous result keeps input`, await page.locator('#field-phone').inputValue() === scenario.phone);
-      check(`${scenario.name}: inputs locked`, await page.locator('#field-name').isDisabled() && await page.locator('#field-phone').isDisabled());
-      check(`${scenario.name}: focus reaches explanation`, await notice.evaluate(el => el === document.activeElement));
+      check(`${scenario.name}: answers cannot be changed while the result is unknown`, await notice.locator('input').count() === 0 && await notice.getByRole('button').count() === 1);
+      check(`${scenario.name}: focus reaches explanation`, await heading.evaluate(el => el === document.activeElement));
       check(`${scenario.name}: warning explains possible commit and reload`, (await notice.innerText()).includes('이미 신청되었을 수 있습니다') && (await notice.innerText()).includes('새로고침하거나 닫지 마세요'));
       await page.keyboard.press('Tab');
       check(`${scenario.name}: support link is keyboard reachable`, await page.getByRole('link', { name: '행사 안내 (새 탭)', exact: true }).evaluate(el => el === document.activeElement));
@@ -91,19 +90,20 @@ async function main() {
         check('uncertain signup asks before browser reload', dialog.type() === 'beforeunload');
         await dialog.dismiss();
         await reload;
-        check('cancelled reload keeps the original attempt', await notice.isVisible() && await page.locator('#field-phone').inputValue() === scenario.phone);
+        check('cancelled reload keeps the original attempt', await notice.isVisible() && await heading.isVisible());
       }
       const geometry = await page.evaluate(() => {
-        const notice = document.querySelector('.registration-retry').getBoundingClientRect();
-        const button = document.querySelector('.registration-form button[type=submit]').getBoundingClientRect();
+        const notice = document.querySelector('form[data-ask="retry"] h2').getBoundingClientRect();
+        const button = document.querySelector('[data-bottom-action] button').getBoundingClientRect();
         return { noticeTop: notice.top, noticeBottom: notice.bottom, buttonTop: button.top, buttonBottom: button.bottom, height: innerHeight, width: innerWidth, documentWidth: document.documentElement.scrollWidth, buttonHeight: button.height };
       });
+      check(`${scenario.name}: the explanation and its one button are both on screen`, geometry.noticeTop >= 0 && geometry.buttonBottom <= geometry.height + 1 && geometry.buttonHeight >= 44 && geometry.documentWidth <= geometry.width + 1);
       await page.screenshot({ path: path.join(OUT, `${scenario.name}-uncertain-viewport.png`), fullPage: false });
       await page.screenshot({ path: path.join(OUT, `${scenario.name}-uncertain-full.png`), fullPage: true });
       if (scenario.next) {
         await retry.click();
-        await page.waitForFunction(() => !document.querySelector('.registration-form button[type=submit]')?.disabled);
-        check(`${scenario.name}: later ${scenario.next} does not discard request`, await notice.isVisible() && await page.locator('#field-phone').isDisabled());
+        await page.waitForFunction(() => document.querySelector('[data-bottom-action] button')?.disabled === false);
+        check(`${scenario.name}: later ${scenario.next} does not discard request`, await notice.isVisible() && await retry.isVisible());
       }
       const responsePromise = page.waitForResponse(response => response.url().includes('/signup') && response.request().method() === 'POST');
       await retry.click();
@@ -127,11 +127,9 @@ async function main() {
       let requests = 0;
       page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/signup')) requests += 1; });
       await page.goto(`${fixture.baseUrl}/event/${fixture.slug}/register`);
-      await page.locator('#field-name').fill('중복 클릭 검증');
-      await page.locator('#field-phone').fill('01098761238');
-      if (await page.locator('#consent').count()) await page.locator('#consent').check();
+      await fillApplication(page, { name: '중복 클릭 검증', phone: '01098761238' });
       await page.evaluate(() => {
-        const form = document.querySelector('form.registration-form');
+        const form = document.querySelector('form[data-ask="send"]');
         form.requestSubmit();
         form.requestSubmit();
       });
@@ -180,23 +178,23 @@ async function main() {
           return route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"fixture response lost"}' });
         });
         await page.goto(`${verifiedFixture.baseUrl}/event/${verifiedFixture.slug}/register`);
-        check('phone input precedes its verification action', await page.evaluate(() => {
+        const nextLabel = () => page.locator('[data-bottom-action] button').innerText();
+        await fillApplication(page, { name: '인증 재확인 참가자' }, { until: 'field:phone' });
+        check('phone input precedes its verification action', await nextLabel() === '인증번호 받기' && await page.evaluate(() => {
           const phone = document.querySelector('#field-phone');
-          const request = [...document.querySelectorAll('button')].find(button => button.textContent.trim() === '인증번호 받기');
+          const request = document.querySelector('[data-bottom-action] button');
           return Boolean(phone && request && (phone.compareDocumentPosition(request) & Node.DOCUMENT_POSITION_FOLLOWING));
         }));
-        check('optional affiliation is named as optional', await page.getByLabel('소속 (선택)', { exact: true }).count() === 1);
+        // 인증 전에는 보내는 화면까지 갈 길이 없다: 번호를 비우거나 짧게 적으면 문자도 보내지 않고 그 칸에서 까닭을 말한다.
+        let codeRequests = 0;
+        page.on('request', request => { if (request.url().includes('/verification/request')) codeRequests += 1; });
         await page.getByRole('button', { name: '인증번호 받기', exact: true }).click();
-        check('empty verification request returns focus to the phone field', await page.locator('#field-phone').evaluate(el => el === document.activeElement) && await page.getByText('연락처를 먼저 입력하세요.', { exact: true }).isVisible());
-        await page.locator('#field-name').fill('인증 재확인 참가자');
+        await page.locator('#field-phone-error').waitFor();
+        check('an empty number asks for no code and returns focus to the phone field', codeRequests === 0 && await page.locator('#field-phone').evaluate(el => el === document.activeElement));
         await page.locator('#field-phone').fill('01098761239');
-        if (await page.locator('#consent').count()) await page.locator('#consent').check();
-        check('editing the phone clears its stale error', await page.getByText('연락처를 먼저 입력하세요.', { exact: true }).count() === 0);
-        // 인증 전에는 아래 주 버튼이 '인증번호 받기'이고 '신청하기'는 인증 뒤에 나타난다. 그래도 Enter 등으로 신청 양식이 제출되면 인증 없이는 쓰지 않는다.
-        check('the primary action before verification is 인증번호 받기, not 신청하기', await page.getByRole('button', { name: '신청하기', exact: true }).count() === 0);
-        await page.evaluate(() => document.querySelector('form.registration-form').requestSubmit());
-        await page.waitForFunction(() => document.activeElement?.id === 'verification-panel');
-        check('signup without a grant returns to the verification panel without writing', attempts.length === 0 && await page.getByText('연락처 인증을 먼저 완료하세요.', { exact: true }).isVisible());
+        check('editing the phone clears its stale error', await page.locator('#field-phone-error').count() === 0);
+        check('nothing is submitted before the number is verified', attempts.length === 0 && await page.getByRole('button', { name: '신청하기', exact: true }).count() === 0);
+        // 문자를 보내는 동안에는 번호를 바꿀 수 없다. 보낸 번호와 적힌 번호가 어긋날 틈이 없다.
         let releaseRequest;
         let requestArrived;
         const requestSeen = new Promise(resolve => { requestArrived = resolve; });
@@ -209,16 +207,19 @@ async function main() {
         });
         await page.getByRole('button', { name: '인증번호 받기', exact: true }).click();
         await requestSeen;
-        await page.locator('#field-phone').fill('');
+        check('the number is held while its code is being sent', await page.locator('#field-phone').evaluate(el => el.readOnly) && await page.getByRole('button', { name: '이전 질문', exact: true }).isDisabled());
         releaseRequest();
-        await page.getByRole('button', { name: '인증번호 받기', exact: true }).waitFor();
-        check('a delayed code response cannot claim a cleared phone is verified', await page.locator('#verify-code').count() === 0 && await page.getByText(/연락처가 바뀌었습니다/).isVisible());
+        await waitForAsk(page, 'code');
         await page.unroute('**/api/public/events/*/verification/request');
-        await page.locator('#field-phone').fill('01098761240');
-        await page.getByRole('button', { name: '인증번호 받기', exact: true }).click();
-        await page.locator('#verify-code').waitFor();
         check('local fake supplier received a code', /^\d{6}$/.test(code));
-        // 2026-12-01: 여섯 자리를 입력하면 바로 확인한다(별도 '인증 확인' 누름 없이). 그래서 확인 응답을 붙잡는 경로를 입력 전에 걸어 둔다.
+        // 번호를 바꾸면 앞 번호로 받은 것은 모두 버리고 새로 인증한다.
+        await page.getByRole('button', { name: '이전 질문', exact: true }).click();
+        await waitForAsk(page, 'field:phone');
+        await page.locator('#field-phone').fill('01098761240');
+        check('a changed number needs its own code', await nextLabel() === '인증번호 받기');
+        await page.getByRole('button', { name: '인증번호 받기', exact: true }).click();
+        await waitForAsk(page, 'code');
+        // 2026-12-01: 여섯 자리를 입력하면 바로 확인한다. 확인하는 동안에도 적은 번호를 바꾸거나 돌아갈 수 없다.
         let releaseConfirm;
         let confirmArrived;
         const confirmSeen = new Promise(resolve => { confirmArrived = resolve; });
@@ -231,18 +232,25 @@ async function main() {
         });
         await page.locator('#verify-code').fill(code);
         await confirmSeen;
-        await page.locator('#field-phone').fill('');
+        check('the code is held while it is being checked', await page.locator('#verify-code').evaluate(el => el.readOnly) && await page.getByRole('button', { name: '이전 질문', exact: true }).isDisabled());
         releaseConfirm();
-        await page.getByRole('button', { name: '인증번호 받기', exact: true }).waitFor();
-        check('a delayed confirmation cannot grant a cleared phone', await page.getByText(/연락처 인증됨/).count() === 0 && await page.getByText(/연락처가 바뀌었습니다/).isVisible());
+        await waitForAsk(page, 'field:company');
         await page.unroute('**/api/public/events/*/verification/confirm');
+        check('optional affiliation can be skipped and says so', await nextLabel() === '건너뛰기' && await page.locator('#field-company-hint').innerText() === '적지 않고 넘어가도 됩니다.');
+        // 인증을 마친 뒤 번호를 바꾸면 그 인증은 새 번호의 것이 아니다.
+        await page.getByRole('button', { name: '이전 질문', exact: true }).click();
+        await waitForAsk(page, 'field:phone');
+        check('a verified number is not asked for again', await nextLabel() === '다음');
         await page.locator('#field-phone').fill('01098761241');
+        check('a proof is never carried over to another number', await nextLabel() === '인증번호 받기');
         await page.getByRole('button', { name: '인증번호 받기', exact: true }).click();
-        await page.locator('#verify-code').waitFor();
+        await waitForAsk(page, 'code');
         await page.locator('#verify-code').fill(code);
-        await page.getByText(/연락처 인증됨/).waitFor();
-        await page.getByRole('button', { name: '신청하기', exact: true }).click();
-        await page.getByRole('alert').filter({ hasText: '신청 결과를 확인하지 못했습니다' }).waitFor();
+        await waitForAsk(page, 'field:company');
+        await answerAsk(page);
+        if (await page.locator('#consent').count()) await page.locator('#consent').check();
+        await sendApplication(page);
+        await waitForAsk(page, 'retry');
         const responsePromise = page.waitForResponse(response => response.url().includes('/signup') && response.request().method() === 'POST');
         await page.getByRole('button', { name: '신청 결과 다시 확인', exact: true }).click();
         check('used verification grant permits receipt replay', (await responsePromise).status() === 200);
@@ -268,10 +276,8 @@ async function main() {
         if (request.method() === 'POST' && request.url().includes('/signup')) commandId = request.postDataJSON().commandId;
       });
       await page.goto(`${fixture.baseUrl}/event/${fixture.slug}/register`);
-      await page.locator('#field-name').fill('보안 식별자 검증');
-      await page.locator('#field-phone').fill('01098761236');
-      if (await page.locator('#consent').count()) await page.locator('#consent').check();
-      await page.getByRole('button', { name: '신청하기', exact: true }).click();
+      await fillApplication(page, { name: '보안 식별자 검증', phone: '01098761236' });
+      await sendApplication(page);
       await page.getByRole('img', { name: /님의 행사 입장 및 퇴장용 QR/ }).waitFor();
       check('fallback request id uses 128 cryptographic bits', /^web-[0-9a-f]{32}$/.test(commandId));
       await context.close();
@@ -287,38 +293,37 @@ async function main() {
         if (request.method() === 'POST' && request.url().includes('/signup')) attempts.push(request.postDataJSON());
       });
       await page.goto(`${fixture.baseUrl}/event/${fixture.slug}/register`);
-      await page.locator('#field-name').fill('입력 수정 참가자');
+      // 서버까지 보낼 것도 없이 틀린 번호는 그 칸에서 막는다.
+      await fillApplication(page, { name: '입력 수정 참가자' }, { until: 'field:phone' });
       await page.locator('#field-phone').fill('123');
-      if (await page.locator('#consent').count()) await page.locator('#consent').check();
-      const validationResponse = page.waitForResponse(response => response.url().includes('/signup') && response.request().method() === 'POST');
-      await page.getByRole('button', { name: '신청하기', exact: true }).click();
-      const validationStatus = (await validationResponse).status();
-      check('invalid phone is rejected by the real API', validationStatus === 400);
-      await page.getByRole('alert').first().waitFor();
-      await page.locator('#field-phone:enabled').waitFor();
-      check('validation rejection leaves phone editable', await page.locator('#field-phone').isEnabled());
+      await page.getByRole('button', { name: '다음', exact: true }).click();
+      await page.locator('#field-phone-error').waitFor();
+      check('an invalid phone is refused before anything is sent', attempts.length === 0);
       check('validation error is associated with the phone input', await page.locator('#field-phone').getAttribute('aria-invalid') === 'true' &&
-        (await page.locator('#field-phone').getAttribute('aria-describedby')).split(' ').includes('field-phone-error') &&
-        await page.locator('#field-phone-error').isVisible());
-      check('unsaved input still receives reload protection after validation', await page.evaluate(() => {
+        (await page.locator('#field-phone').getAttribute('aria-describedby')).split(' ').includes('field-phone-error'));
+      const guarded = () => page.evaluate(() => {
         const event = new Event('beforeunload', { cancelable: true });
         window.dispatchEvent(event);
         return event.defaultPrevented;
-      }));
-      check('validation rejection is not described as unknown', await page.getByText('신청 결과를 확인하지 못했습니다').count() === 0);
-      await page.locator('#field-name').fill('');
+      });
+      check('unsaved input receives reload protection', await guarded());
       await page.locator('#field-phone').fill('');
-      if (await page.locator('#consent').count()) await page.locator('#consent').uncheck();
+      await page.getByRole('button', { name: '이전 질문', exact: true }).click();
+      await waitForAsk(page, 'field:name');
+      await page.locator('#field-name').fill('');
       await page.waitForTimeout(50);
-      check('clearing rejected input removes the reload guard', await page.evaluate(() => {
-        const event = new Event('beforeunload', { cancelable: true });
-        window.dispatchEvent(event);
-        return !event.defaultPrevented;
-      }));
-      await page.locator('#field-name').fill('입력 수정 참가자');
-      await page.locator('#field-phone').fill('01098761235');
-      if (await page.locator('#consent').count()) await page.locator('#consent').check();
-      await page.getByRole('button', { name: '신청하기', exact: true }).click();
+      check('clearing every answer removes the reload guard', !(await guarded()));
+      // 진짜 서버가 거절한 답(이미 등록된 번호)은 그 질문으로 돌아가 고치고, 고친 신청은 새 신청으로 보낸다.
+      await fillApplication(page, { name: '입력 수정 참가자', phone: '01098761236' });
+      const validationResponse = page.waitForResponse(response => response.url().includes('/signup') && response.request().method() === 'POST');
+      await sendApplication(page);
+      check('a duplicate phone is rejected by the real API', (await validationResponse).status() === 409);
+      await waitForAsk(page, 'field:phone');
+      check('validation rejection leaves phone editable', await page.locator('#field-phone').isEditable() && await page.locator('#field-phone-error').isVisible());
+      check('validation rejection is not described as unknown', await page.getByText('신청 결과를 확인하지 못했습니다').count() === 0);
+      await answerAsk(page, '01098761235');
+      check('only the refused answer is asked again', await page.locator('form[data-ask="send"]').count() === 1);
+      await sendApplication(page);
       await page.getByRole('img', { name: /님의 행사 입장 및 퇴장용 QR/ }).waitFor();
       check('corrected validation error uses a new id', attempts.length === 2 && attempts[0].commandId !== attempts[1].commandId);
       check('corrected validation creates one person', (await workspace()).participants.filter(person => person.phone === '01098761235').length === 1);
@@ -354,13 +359,9 @@ async function main() {
       await operator.addCookies([{ name: 'etko_session', value: decodeURIComponent(fixture.manager.cookie.slice('etko_session='.length)), url: fixture.baseUrl }]);
       const reportPage = await operator.newPage();
       await reportPage.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/reports`);
-      // 2026-12-16: 저장한 보고서 탭은 접힌 「보고서 이력」 안에 있다. 접힘이 화면에 있다는 것이 예전의 「탭 목록이 보임」이고, 탭은 접힘을 열어 고른다.
-      await reportPage.locator('summary').filter({ hasText: /^보고서 이력/ }).waitFor();
-      check('created report is visible to the manager', await reportPage.getByText('신청부터 입장까지 검수', { exact: true }).count() > 0);
-      // Reports are tabs now; the first one is open already, so only switch when it is not.
-      if (!await reportPage.locator('#report-detail').isVisible().catch(() => false)) await selectSavedReport(reportPage, /./);
       await reportPage.locator('#report-detail').waitFor({ timeout: 15000 });
-      check('manager can open the report snapshot', await reportPage.locator('#report-detail').isVisible());
+      check('created report is visible to the manager', await reportPage.locator('#report-title').inputValue() === '신청부터 입장까지 검수');
+      check('manager can open the report snapshot', await reportPage.locator('#report-detail [data-slide-frame], #report-detail [data-slide]').first().isVisible());
       await reportPage.screenshot({ path: path.join(OUT, 'operator-report.png'), fullPage: true });
       await operator.close();
     }

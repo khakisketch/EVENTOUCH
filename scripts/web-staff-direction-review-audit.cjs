@@ -7,7 +7,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { typeTicket, codeField, closeSheet, holdResults, withoutCamera } = require('./audit-staff-direction.cjs');
+const { typeTicket, codeField, closeSheet, holdResults, withoutCamera, holdResend } = require('./audit-staff-direction.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private capture root');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'staff-direction-review');
@@ -37,12 +37,15 @@ const { typeTicket, codeField, closeSheet, holdResults, withoutCamera } = requir
     await withoutCamera(context);
     await context.addCookies([{ ...cookieForContext(fixture, 'staff'), url: fixture.baseUrl }]);
     const page = await context.newPage(); page.setDefaultTimeout(12000);
+    await holdResend(page);
+    // 다른 기기의 변경은 1초 안에 저절로 들어온다(HD10, web-desk-direction-sync-audit가 본다). 여기서는 사람이 직접 다시 확인하는 길을 보므로 그 확인을 멈춘다.
+    await page.route('**/api/events/*/version', route => route.abort());
     const errors = []; const scans = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/commands') && request.postDataJSON()?.command === 'check.scan') scans.push(request.postDataJSON()); });
     const url = `${fixture.baseUrl}/staff/events/${fixture.eventId}`;
     const ticket = page.locator('#staff-ticket');
-    const alert = page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' });
+    const alert = page.getByRole('region', { name: '출입구 방향을 확인해 주세요' });
     const next = page.getByRole('button', { name: '다음 참가자', exact: true });
     const latest = () => page.getByRole('region', { name: '스캔 결과 상세', exact: true });
     // The typed code is a sheet over the screen: open it to read or send, close it to reach the review above.
@@ -115,12 +118,12 @@ const { typeTicket, codeField, closeSheet, holdResults, withoutCamera } = requir
     });
     await alertClick('입장 업무 확인');
     await alert.getByText(/시작하기 전에 업무 방향을 확인/).waitFor();
-    await alert.getByText(/가동 중지/).waitFor();
+    await alert.getByText(/지금은 받지 않는 출입구입니다/).waitFor();
     assert.equal(await val(), second.ticket);
     assert.equal(await (await scanBtn('퇴장 처리')).isDisabled(), true);
     await page.unroute('**/api/bootstrap');
     await command('desk.set-open', { id: fixture.deskId, open: true });
-    await alertClick('데스크 상태 다시 확인');
+    await alertClick('출입구 상태 다시 확인');
     await alert.getByRole('button', { name: '퇴장 업무 확인', exact: true }).waitFor();
     assert.equal(await val(), second.ticket);
     await alertClick('퇴장 업무 확인');
@@ -181,7 +184,7 @@ const { typeTicket, codeField, closeSheet, holdResults, withoutCamera } = requir
     assert.equal(await (await scanBtn('퇴장 처리')).isDisabled(), true, 'returning to the first desk preserves its pending review');
     await command('staff.unassign', { id: oldAssignment.id });
     await alertClick('퇴장 업무 확인');
-    await alert.getByText(/현재 데스크 방향이나 배정을 확인할 수 없습니다/).waitFor();
+    await alert.getByText(/지금 출입구 방향이나 배정을 확인할 수 없습니다/).waitFor();
     assert.equal(await (await scanBtn('입장 처리')).isDisabled(), true, 'a removed assignment cannot be approved');
     await page.locator('#staff-desk').selectOption(otherDesk.id);
     assert.equal(await alert.count(), 0);

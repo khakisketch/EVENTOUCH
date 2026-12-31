@@ -59,6 +59,7 @@ scripts/deploy/deploy.sh test --dry-run                          # 실행할 명
 
 - PostgreSQL and uploaded files are one user-data set. Keep both persistent across restart and upgrade. Do not run `docker compose down -v`, reset a volume, overwrite an existing storage directory, or use a database reset to resolve a migration or permission error.
 - Apply additive migrations and verify them against a separate test or restore target before production. Do not treat the transitional JSON store as a reason to discard existing files or records.
+- The Solapi connection may be typed in at 「팀·권한 › 연동·활동」 instead of the environment file. It is stored encrypted in PostgreSQL, and its key is the file `.eventouch-secret-key` in the storage directory. Back up and restore the two together; if the key file is lost, type the API key in again. Until then nothing is sent: a saved connection that cannot be opened never falls back to the environment values, which belong to another account and apply again only after 「연결 끊기」.
 - Keep database credentials, admin passwords, provider credentials, backups, and populated acceptance records outside Git. Restrict backup access because it contains attendee data.
 - Use the real HTTPS origin and trusted proxy configuration before enabling secure cookies or exposing the service. A local build or readiness check is not production acceptance.
 
@@ -118,6 +119,7 @@ The automated `--verify` and Compose restore paths remain for the default public
 
 - A sign-in lasts `SESSION_TTL_HOURS` (default 12) and is renewed while in use, but never past `SESSION_MAX_DAYS` (default 14) from the moment of sign-in. After that the person signs in again. Existing sessions older than the limit stop working when this ships.
 - `/account/password` lets a signed-in person change their own password (current password, new password, confirmation). Success ends every other session of that account and keeps the one that made the change. Wrong current passwords count against the same limits as sign-in, under separate counters, so guessing here cannot lock the sign-in form.
+- Sign-in stops after five wrong passwords for one account or twenty from one address and opens again 15 minutes after the last one (`EVENTOUCH_LOGIN_ACCOUNT_LIMIT`, `EVENTOUCH_LOGIN_ADDRESS_LIMIT`, `EVENTOUCH_LOGIN_WINDOW_MINUTES`). Attempts of one account and of one address are checked one after another, so sending many at once gives no extra guesses. An owner's release sets the count back to zero and is no pass for later attempts. Only a missing throttle table turns the limit off; every other failure of it is a server error.
 
 ## API database limits
 
@@ -128,11 +130,11 @@ The running API's connection pool limits each session. Migrations (at API startu
 | `EVENTOUCH_DB_STATEMENT_TIMEOUT_MS` | 15000 | one statement, including its wait for a row or advisory lock |
 | `EVENTOUCH_DB_IDLE_TRANSACTION_TIMEOUT_MS` | 30000 | a session that holds a transaction open without sending a statement |
 
-Both take whole milliseconds from 1000 to 600000; anything else stops startup. The two Compose files do not forward these variables, so add them to the API service environment to override them there.
+Both take whole milliseconds from 1000 to 600000; anything else stops startup. Both Compose files pass them on.
 
-An event or organization command that hits a limit inside its transaction answers 5xx, never success or a business refusal. Treat the result as unconfirmed and retry with the same command ID. Account sign-in and recovery endpoints keep their own answers, which are not all 5xx. Background message work that hits a limit is reviewed again under the existing outbox rules.
+An event or organization command that hits a limit inside its transaction answers 5xx, never success or a business refusal. Treat the result as unconfirmed and retry with the same command ID. Account endpoints answer the same way, except the anonymous recovery request, whose answer never changes so that nobody can probe addresses with it. Background message work that hits a limit is reviewed again under the existing outbox rules.
 
-Why these defaults: arrival and public signup requests queue in memory before they reach a row lock (one event's arrivals share one locked transaction, at most five signups per event hold a connection), and time in that queue does not count against either limit. The venue measurement below saw whole requests up to 9.6 s at 150 concurrent signups and 95% within 21 s at 300. Lock wait per statement was not measured on its own; it is only the part spent behind the few transactions holding a connection, so 15 s is expected to leave ample room. Do not lower it without measuring at real data size, and re-measure when workspaces grow. The idle limit also covers the time an upload spends writing bytes to file storage inside its transaction: a write slower than the limit fails that upload and removes its bytes.
+Why these defaults: arrival and public signup requests queue in memory before they reach a row lock (one event's arrivals share one locked transaction, at most two signups per event hold a connection), and time in that queue does not count against either limit. The venue measurement below saw whole requests up to 9.6 s at 150 concurrent signups and 95% within 21 s at 300. Lock wait per statement was not measured on its own; it is only the part spent behind the few transactions holding a connection, so 15 s is expected to leave ample room. Do not lower it without measuring at real data size, and re-measure when workspaces grow. The idle limit also covers the time an upload spends writing bytes to file storage inside its transaction: a write slower than the limit fails that upload and removes its bytes.
 
 The limits are sent as PostgreSQL startup parameters. A connection pooler in front of PostgreSQL may reject or ignore them; this has not been verified against a Supabase pooler.
 
@@ -148,7 +150,7 @@ The API deletes expired rows from `sessions`, `attendee_sessions`, `attendee_gra
 
 - Nginx-style proxies: `proxy_buffering off` (the API also sends `X-Accel-Buffering: no`), HTTP/1.1 to the upstream. Caddy: `flush_interval -1` on that route. Cloudflare-style tunnels must not buffer `text/event-stream`.
 - Idle timeouts. The Next.js `/api` rewrite and most proxies cut a connection that is silent for about 30 s, so the heartbeat must stay below that. `EVENTOUCH_SCREEN_HEARTBEAT_MS` defaults to 15000 and is clamped to 5000-25000; do not raise a proxy's idle timeout instead of keeping the heartbeat short.
-- Access logs. The token is in the path of `/api/public/screens/` and of the `/display/` page URL. Do not log the full URI or referrer for those prefixes (log the route template only). The API's own request log already uses route templates. After a leak, reissue the screen from the console.
+- Access logs. The token is in the path of `/api/public/screens/` and of the `/display/` page URL. Do not log the full URI or referrer for those prefixes (log the route template only). The API's own request log already uses route templates. The same prefix carries one small POST (`…/press`): whoever has the address can spin the draw or roulette while that screen is showing it. After a leak, reissue the screen from the console.
 - Database connections. The hub keeps one extra dedicated connection for LISTEN, outside the pool: size PostgreSQL (and a Supabase session pooler) for `PGPOOL_MAX + 1` per API process. LISTEN needs a session-mode connection; a transaction-mode pooler cannot carry it. If LISTEN is unavailable the screens still follow through the heartbeat revision check (about one heartbeat of delay), and the hub keeps trying to reconnect.
 - LISTEN health. The dedicated LISTEN connection uses TCP keepalive (10 s) and a self-probe; a firewall or NAT that silently drops it is replaced within about one heartbeat plus 5 s. Board scenes are throttled to one frame per second per connection, except scheduled changes (winner reveal), which go out at their time. Clients ignore a 429 on `alive`.
 - Shutdown. SIGTERM sends `bye` to every stream and closes them, so a rolling restart does not wait for screens; they reconnect after 3 s and receive the latest snapshot.
@@ -173,9 +175,28 @@ A release record requires explicit policy review and actual operator-journey, iO
 | 현장 신청 동시 150명 | 실패 없음, 95%가 9초 안, 마지막 9.6초 |
 | 현장 신청 동시 300명 | 실패 없음, 95%가 21초 안. 화면 대기 한도 12초를 넘으면 참가자에게 다시 누르라고 안내하며 같은 신청으로 확인됩니다 |
 
-행사 데이터가 한 덩어리로 저장되므로 참가자·기록이 늘면 쓰기가 느려집니다. API 프로세스는 하나를 전제합니다(대기 줄과 접수 시도 제한이 메모리에 있습니다). 계정 하나에 대형 행사가 많이 쌓이면 데스크가 다시 읽는 전체 데이터가 커져 응답이 느려지므로, 행사 전에 실제 데이터 규모로 확인하세요.
+2026-12-30 합성 측정(개발 컴퓨터, 데스크·TV 없이 휴대폰만, 실제 와이파이·터널 제외). 퀴즈가 열린 동안 모두가 답을 한꺼번에 눌렀을 때:
 
-접수의 틀린 입력 제한은 접속 주소별로도 셉니다. HTTPS 입구(터널·리버스 프록시) 뒤에서 `EVENTOUCH_WEB_TRUSTED_PROXIES`를 설정하지 않으면 모든 참가자가 한 주소로 보여, 한 사람의 반복 입력이 다른 사람의 이름·번호 접수를 10분간 막을 수 있습니다. 입구의 실제 주소를 확인해 그 주소만 신뢰하도록 설정하고, 서로 다른 회선 두 곳에서 구분되는지 확인하세요.
+| 상황 | 결과 |
+|---|---|
+| 참가자 300명이 0.3초 안에 답 | 실패 없음, 마지막 사람까지 0.5초 안 |
+| 참가자 1,000명이 1.5초 안에 답 | 실패 없음, 마지막 사람까지 0.5초 안. 그동안 다른 행사 화면은 0.2초 안에 응답 |
+
+2026-12-31 합성 측정(개발 컴퓨터, 참가자 1,000명 행사 하나). 활동 기록은 누를 때마다 한 줄씩 쌓이고, 저장할 때마다 행사 전체와 함께 다시 쓰입니다:
+
+| 활동 기록 | 입장 처리 한 건 | 입장 40건이 한꺼번에 왔을 때 마지막 한 건 |
+|---|---|---|
+| 없음 | 0.1초 | 2.6초 |
+| 1만 줄 | 0.3초 | 12.6초 |
+| 3만 줄 | 0.7초 | 31초 |
+
+40건 모두 실패 없이 처리되고 다른 행사는 기다리지 않습니다. 지난 행사 60개가 쌓인 계정의 행사 목록은 0.02초 안에 나옵니다.
+
+행사 데이터가 한 덩어리로 저장되므로 참가자·기록이 늘면 쓰기가 느려집니다. API 프로세스는 하나를 전제합니다(대기 줄, 접수 시도 제한, TV 연결 번호가 메모리에 있습니다). 계정 하나에 대형 행사가 많이 쌓이면 데스크가 다시 읽는 전체 데이터가 커져 응답이 느려지므로, 행사 전에 실제 데이터 규모로 확인하세요.
+
+휴대폰 인증번호는 조직마다 한 시간에 500건까지만 나갑니다(`EVENTOUCH_VERIFY_HOURLY_CAP`, 1~100000). 남이 번호를 바꿔 가며 눌러도 문자 요금이 끝없이 나가지 않게 막는 숫자입니다. 넘으면 참가자에게 「요청이 많습니다. 잠시 후 다시 시도하세요」가 나옵니다. 신청할 때 인증번호를 받는 행사에 한 시간에 500명 넘게 몰릴 것 같으면, 신청을 열기 전에 올려 두세요.
+
+접수의 틀린 입력 제한은 접속 주소별로도 셉니다. HTTPS 입구(터널·리버스 프록시) 뒤에서 `EVENTOUCH_WEB_TRUSTED_PROXIES`를 설정하지 않으면 모든 참가자가 한 주소로 보여, 한 사람의 반복 입력이 다른 사람의 이름·번호 접수를 10분간 막을 수 있습니다. TV 연결 번호를 내주는 횟수도 주소별로 세므로, 누군가의 반복 요청이 다른 TV가 번호를 받는 것을 막을 수 있습니다. 입구의 실제 주소를 확인해 그 주소만 신뢰하도록 설정하고, 서로 다른 회선 두 곳에서 구분되는지 확인하세요.
 
 ## Retention and deletion
 

@@ -73,9 +73,9 @@ test('HT17: default policy shows no name or company anywhere; masked and full ar
   for (const [key, content] of Object.entries(kinds)) screens[key] = await world.screen(event, key, content);
 
   // 스캔: hong·kim·alice는 들어와 있다. lee는 들어왔다 나간 뒤 개인정보를 삭제했다. park은 입장을 정정했다. choi는 입퇴장 뒤 취소했다.
-  const t0 = Date.now();
   const scanned = {};
   for (const [key, who] of Object.entries({ hong, kim, alice, lee, park, choi })) scanned[key] = (await world.scan(event, 'in1', who)).json.checkId;
+  const scannedAt = Date.now();
   await world.scan(event, 'out', lee);
   await world.scan(event, 'out', choi);
   assert.equal((await world.run('manager', event, 'check.correct', { id: scanned.park, reason: '잘못 찍음' })).status, 200);
@@ -153,7 +153,7 @@ test('HT17: default policy shows no name or company anywhere; masked and full ar
   }
 
   // 표시 시간이 지난 행은 어디에도 없다.
-  const wait = 5300 - (Date.now() - t0);
+  const wait = 5300 - (Date.now() - scannedAt);
   if (wait > 0) await sleep(wait);
   assert.deepEqual((await getScreen(harness, screens.short.token)).json.checkins.items, []);
   assertClean('expired', (await getScreen(harness, screens.short.token)).json, forbidden);

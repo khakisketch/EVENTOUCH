@@ -211,6 +211,26 @@ test('cancelled-winner-returns-only-while-currently-inside', async () => {
   assert.equal(redraw.json.winners[0].id, other.id);
 });
 
+test('deleting-a-finished-draw-does-not-let-its-winner-win-again-while-the-prize-is-kept', async () => {
+  const event = await createEvent();
+  const deskIn = await seedDesk(event, 'IN');
+  const people = [await register(event, 'P'), await register(event, 'Q')];
+  for (const p of people) await scanOk(event, deskIn, p);
+  const first = await seedProgram(event, { quota: 1 });
+  const again = await seedProgram(event, { quota: 1, overlap: 'NONE' });
+  const next = await seedProgram(event, { quota: 1 });
+  const run = await operator(event, 'draw.program.run', { id: first.program.id, count: 1 });
+  assert.equal(run.status, 200, JSON.stringify(run.json));
+  assert.equal(await eligibleCount(event, next.program.id), 1);
+  assert.equal((await operator(event, 'draw.program.delete', { id: first.program.id })).status, 200);
+  assert.equal(await eligibleCount(event, next.program.id), 1, 'the winner still has the prize of the deleted draw');
+  assert.equal(await eligibleCount(event, again.program.id), 2, 'a draw that allows it takes everyone');
+  const reward = (await readWorkspace(event.id)).rewards.find((item) => item.source.programId === first.program.id);
+  assert.equal(reward.participantId, run.json.winners[0].id);
+  assert.equal((await operator(event, 'reward.cancel', { id: reward.id, reason: '연습' })).status, 200);
+  assert.equal(await eligibleCount(event, next.program.id), 2, 'with the prize taken back they may win');
+});
+
 test('cancelled-and-unapproved-people-are-never-candidates', async () => {
   const event = await createEvent();
   const deskIn = await seedDesk(event, 'IN');

@@ -11,7 +11,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openSettingsBasics, openRecipientList, openMessageMore, confirmMessageSend, selectSavedReport, openReportAnalysis } = require('./ui-journey-helpers.cjs');
+const { confirmAction, openSettingsBasics, openSend, walkSend, pressSend, closeDone, selectSavedReport, openReportAnalysis } = require('./ui-journey-helpers.cjs');
 const axe = require('axe-core').source;
 const OUT = process.env.EVENTOUCH_CAPTURE_ROOT
   ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'customer-ux')
@@ -87,50 +87,22 @@ async function main() {
       if (width > 768) {
         check(`participants@${width}: masked contact visible before approval`, await firstRow.locator('td[class*="rosterContact"]').evaluateAll(elements => elements.some(el => el.getClientRects().length > 0 && /010-\*{4}-\d{4}/.test(el.textContent))));
       } else {
-        await firstRow.getByRole('button', { name: /참가자 상세/ }).click();
+        await firstRow.locator('button[data-roster-detail]').click();
         const detail = page.getByRole('dialog');
         await detail.waitFor();
         check(`participants@${width}: masked contact visible before approval`, /010-\*{4}-\d{4}/.test(await detail.innerText()));
         await page.keyboard.press('Escape');
         await detail.waitFor({ state: 'hidden' });
       }
-      check(`participants@${width}: approval and details remain available together`, await firstRow.getByRole('button', { name: '승인', exact: true }).isVisible() && await firstRow.getByRole('button', { name: /참가자 상세/ }).isVisible());
+      check(`participants@${width}: approval and details remain available together`, await firstRow.getByRole('button', { name: '승인', exact: true }).isVisible() && await firstRow.locator('button[data-roster-detail]').isVisible());
       await capture('participants', width);
 
-      await page.goto(`${base}/messages`);
-      await page.locator('#message-compose-open').click();
-      // Reopened 2026-11-24 (owner: 시안 A): one sentence with folded panels. Open 받는 사람 → 직접 고르기, pick a
-      // recipient, write the body, and check the same intent at the end (the send dock never covers the send summary above it).
-      // Reopened 2026-11-26: the list is a dialog opened from the 받는 사람 card.
-      await openRecipientList(page);
-      await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check(); // V3.3: the list is inline in step 1
-      await messageStep(page, 2);
-      await openMessageMore(page);
-      await page.locator('#campaign-title').fill('검수 안내');
-      await page.locator('#campaign-body').fill('행사 안내를 확인해 주세요.');
-      // Reopened 2026-11-25 (owner: 작성 화면 사용성): 발송 연결은 접기 없는 상시 한 줄(미연동 알약 + 조직 상태 문장)이다.
-      // '발송 연결 · 미연동 · 실제 전달 안 됨' 요약 줄은 없어졌으므로, 같은 줄에서 미연동과 전달되지 않는다는 한계가 함께 보이는지 확인한다.
-      const connection = page.locator('[data-console-notice]').filter({ has: page.locator('#connection-schedule-note') });
-      check(`messages@${width}: delivery limit visible without opening help`, await connection.isVisible()
-        && await connection.getByText('미연동', { exact: true }).isVisible()
-        && await connection.getByText(/실제로 전달되지 않|즉시 실제 발송은 할 수 없|참가자에게 전송하지 않습니다|참가자에게 전송할 수 없으며/).isVisible() // the unconnected-org line says nothing reaches participants (now: 「기록만 남기고 참가자에게 전송하지 않습니다」 / 「지금 참가자에게 전송할 수 없으며」)
-        && await connection.evaluate(el => !el.closest('details')));
-      // Reopened 2026-12-02 (V3.3, 결정 3): 발송 검토 sits in step 2's one sticky footer, which also holds the send summary line.
-      // At the end of the form the footer must not cover the content above it, and the summary and the button must not overlap.
-      await messageStep(page, 2);
-      const geometry = await page.locator('#campaign-submit').evaluate(el => {
-        const dock = el.closest('[class*="stepFooter"]');
-        // Scroll every scroller to its end: a sticky element is already "in view", so scrollIntoView would not move it.
-        for (let node = dock.parentElement; node; node = node.parentElement) if (node.scrollHeight > node.clientHeight + 1) node.scrollTop = node.scrollHeight;
-        window.scrollTo(0, document.documentElement.scrollHeight);
-        const area = dock.querySelector('#campaign-submit-warning');
-        const above = dock.previousElementSibling;
-        const style = getComputedStyle(dock);
-        const dockRect = dock.getBoundingClientRect(); const areaRect = area.getBoundingClientRect(); const buttonRect = el.getBoundingClientRect(); const aboveRect = above.getBoundingClientRect();
-        return { position: style.position, background: style.backgroundColor, dockTop: dockRect.top, dockBottom: dockRect.bottom, areaTop: areaRect.top, areaBottom: areaRect.bottom, areaHeight: areaRect.height, aboveBottom: aboveRect.bottom,
-          summaryOverlapsButton: areaRect.left < buttonRect.right - 1 && buttonRect.left < areaRect.right - 1 && areaRect.top < buttonRect.bottom - 1 && buttonRect.top < areaRect.bottom - 1 };
-      });
-      check(`messages@${width}: review footer never covers the content or the send summary`, geometry.position === 'sticky' && geometry.background !== 'rgba(0, 0, 0, 0)' && geometry.areaHeight > 0 && !geometry.summaryOverlapsButton && geometry.aboveBottom <= geometry.dockTop + 1, geometry);
+      await page.goto(`${base}/messages`, { waitUntil: 'networkidle' });
+      await openSend(page);
+      const last = await walkSend(page, { body: '행사 안내를 확인해 주세요.', who: 'pick', people: [people[2].id] });
+      check(`messages@${width}: with no sending connection the last question says that it is practice only`, /연습을 할까요\?/.test(await last.innerText()) && /발송 연결이 없어 지금은 연습 기록만 남길 수 있습니다/.test(await last.innerText()));
+      const button = await last.getByRole('button', { name: '연습 기록 남기기', exact: true }).boundingBox();
+      check(`messages@${width}: the button is in view without scrolling`, button && button.y + button.height <= page.viewportSize().height, button);
       await capture('messages', width);
 
       await page.goto(`${base}/reports`);
@@ -160,14 +132,15 @@ async function main() {
 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`${base}/participants`);
-    const pendingRow = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[0].name} 선택`, exact: true }) });
+    const pendingRow = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[0].name} 고르기`, exact: true }) });
     await pendingRow.getByRole('button', { name: '승인', exact: true }).click();
+    await confirmAction(page, '참가 승인');
     // Reopened 2026-11-24: 상태 안내는 값을 ‘참가 확정’처럼 따옴표로 묶는다.
     await page.getByText(`${people[0].name} 상태를 ‘참가 확정’`, { exact: false }).first().waitFor();
     check('participants: explicit approval persisted', (await bootstrap()).workspaces[f.eventId].participants.find(p => p.id === people[0].id).status === 'APPROVED');
     await page.reload();
     await page.locator('#roster-search').waitFor();
-    check('participants: approval survives re-entry', !await page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[0].name} 선택`, exact: true }) }).getByRole('button', { name: '승인', exact: true }).count());
+    check('participants: approval survives re-entry', !await page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[0].name} 고르기`, exact: true }) }).getByRole('button', { name: '승인', exact: true }).count());
 
     // An actual save, reload and re-entry, not a local optimistic label.
     await page.goto(`${base}/settings`);
@@ -182,28 +155,16 @@ async function main() {
     check('settings: save persists after reload', await page.locator('#set-name').inputValue() === '납품 전 검수 행사');
 
     // Simulated delivery only; explicit review must precede the real command.
-    await page.goto(`${base}/messages`);
-    await page.locator('#message-compose-open').click();
-    // Reopened 2026-11-24 (시안 A): 받는 사람 panel → 직접 고르기 list → body → review; the title is optional, under 더 보기.
-    await openRecipientList(page);
-    await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check(); // V3.3: the list is inline in step 1
-    await messageStep(page, 2);
-    await openMessageMore(page);
-    await page.locator('#campaign-title').fill('검수 안내');
-    await page.locator('#campaign-body').fill('행사 안내를 확인해 주세요.');
-    await messageStep(page, 3);
-    // The one compose screen (59a83895) renamed the option 「실제 전송 없이 모의 기록」; an unconnected org keeps it on and locked.
-    const simulateOption = page.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ });
-    if (!(await simulateOption.isChecked())) await simulateOption.check();
-    check('messages: simulation is the chosen mode', await simulateOption.isChecked());
+    await page.goto(`${base}/messages`, { waitUntil: 'networkidle' });
     const beforeMessages = (await bootstrap()).workspaces[f.eventId].messages.length;
-    await page.locator('#campaign-submit').click();
-    await page.locator('#campaign-final').waitFor(); // V3.3: the review step ends in the confirm checkbox and the final button
-    check('messages: review alone never sends', (await bootstrap()).workspaces[f.eventId].messages.length === beforeMessages);
-    await confirmMessageSend(page, '모의 기록 남기기');
-    await page.getByText('모의 발송을 기록했습니다', { exact: false }).first().waitFor();
+    await openSend(page);
+    await walkSend(page, { body: '행사 안내를 확인해 주세요.', who: 'pick', people: [people[0].id] });
+    const practice = page.locator('[data-choice="practice"]');
+    check('messages: practice is the only mode', await practice.isDisabled() && await practice.getAttribute('aria-pressed') === 'true');
+    check('messages: answering every question never sends', (await bootstrap()).workspaces[f.eventId].messages.length === beforeMessages);
+    await pressSend(page, '연습 기록 남기기'); await closeDone(page);
     const messages = (await bootstrap()).workspaces[f.eventId].messages;
-    check('messages: confirmed simulation is recorded once', messages.length === beforeMessages + 1 && messages.some(m => m.title === '검수 안내' && m.simulate === true));
+    check('messages: confirmed practice is recorded once', messages.length === beforeMessages + 1 && messages.filter(m => m.body === '행사 안내를 확인해 주세요.' && m.simulate === true).length === 1);
 
     // Display-state fixtures only: no claim of testing real event time passage.
     for (const stage of ['DRAFT', 'READY', 'LIVE', 'ENDED', 'ARCHIVED']) {

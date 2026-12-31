@@ -832,7 +832,7 @@
 
 .workSection:first-of-type { padding-top: 0; border-top: 0; }
 
-.sheetForm { display: grid; gap: var(--s3); }
+.sheetForm.sheetForm { display: grid; gap: var(--s3); padding-top: 0; border-top: 0; }
 
 .reasonChips { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s2); }
 
@@ -913,16 +913,7 @@
 .ticketFullCodeLabel { color: var(--muted); }
 .ticketFullCode code { overflow-wrap: anywhere; }
 
-.codeFallback summary {
-  display: list-item;
-  min-height: var(--control-min-size);
-  padding: var(--s3) 0;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.codeFallback summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-.codeFallback code { overflow-wrap: anywhere; }
+.boothCode code { overflow-wrap: anywhere; }
 
 /* Roster sheet */
 .manualSearch { margin: 0; padding-top: var(--s2); }
@@ -1043,10 +1034,6 @@
   resize: vertical;
 }
 
-.manualHelp { color: var(--muted); font-size: var(--text-sm); line-height: var(--lh-body); }
-.manualHelp summary { display: flex; align-items: center; min-height: var(--control-min-size); text-decoration: underline; cursor: pointer; }
-.manualHelp p { margin: 0 0 var(--s2); }
-
 /* Reward sheet */
 .prizeWorkspace {
   display: grid;
@@ -1069,6 +1056,10 @@
 .prizeHeader h3 { margin: 0 0 var(--s1); font-size: var(--text-lg); }
 
 .prizeHeader p,
+/* 스스로 뜨는 창: 제목과 이름은 창이 말하므로 목록만 크게 남긴다. */
+.prizeWorkspace[data-in-window] { padding: 0; border-top: 0; }
+.prizeWorkspace[data-in-window] .prizeTarget { padding-top: 0; border-top: 0; }
+.prizeWorkspace[data-in-window] .rewardInfo strong { font-size: var(--text-lg); }
 .prizeNote {
   margin: 0;
   color: var(--muted);
@@ -1122,7 +1113,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.rewardInfo { display: grid; gap: var(--s1); min-width: min(100%, 180px); }
+.rewardInfo { display: grid; justify-items: start; gap: var(--s1); min-width: min(100%, 180px); }
 .rewardInfo strong { overflow-wrap: anywhere; }
 
 /* ------------------------------------------------------------------
@@ -1388,6 +1379,9 @@
   .eventWorkPage .fieldApp[data-wide="true"] > * { grid-column: 1; min-width: 0; }
   .eventWorkPage .fieldApp[data-wide="true"] > .eventContext { grid-column: 1 / -1; }
   .eventWorkPage .fieldApp[data-wide="true"] > .deskSide { grid-column: 2; grid-row: 2 / span 20; }
+  /* 연결 끊김·느림 띠가 맨 위 한 줄을 차지하면 옆 칸도 한 줄 내려간다: 안 그러면 가운데 결과가 옆 칸 아래, 화면 밖으로 밀린다(HD11). */
+  .eventWorkPage .fieldApp[data-wide="true"] > :global([data-staff-note]):first-child { grid-column: 1 / -1; }
+  .eventWorkPage .fieldApp[data-wide="true"]:has(> :global([data-staff-note]):first-child) > .deskSide { grid-row: 3 / span 20; }
   .eventWorkPage .fieldApp[data-wide="true"] > .fieldStage { min-height: max(400px, calc(100svh - 270px)); border-radius: var(--r-card); }
   /* One row under the stage, so the whole desk fits a laptop screen without scrolling. */
   .eventWorkPage .fieldApp[data-wide="true"] > .fieldBar { margin-top: var(--s3); padding: var(--s3); border-radius: var(--r-card); box-shadow: none; }
@@ -1410,17 +1404,11 @@
 .sideCount strong { font-size: var(--fld-name); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; line-height: 1; }
 .sideCount span { color: var(--muted); font-size: var(--text-md); }
 .sideHint { margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
-.sideRecent { display: grid; margin: 0; padding: 0; list-style: none; }
-.sideRecent li { display: flex; justify-content: space-between; gap: var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--line); }
-.sideRecent span { min-width: 0; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
-.sideRecent time { flex: none; color: var(--muted); font-size: var(--text-sm); }
 .sidePrint { display: grid; gap: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
 .sideToggle { display: flex; min-height: var(--control-min-size); align-items: center; gap: var(--s2); font-weight: var(--fw-heavy); cursor: pointer; }
-.sideToggle input { width: 22px; height: 22px; accent-color: var(--brand-hover); }
+.sideToggle input { width: 22px; height: 22px; accent-color: var(--ink); }
 .sidePaper { display: grid; gap: var(--s1); color: var(--muted); font-size: var(--text-sm); }
 .sidePaper select { width: 100%; min-height: var(--control-min-size); color: var(--ink); }
-.sideHelp summary { min-height: var(--control-min-size); align-content: center; font-size: var(--text-sm); font-weight: var(--fw-strong); cursor: pointer; }
-.sideHelp p { margin: 0; color: var(--muted); font-size: var(--text-sm); line-height: var(--lh-body); word-break: keep-all; }
 
 /* Arrivals (2026-11-25): the brief confirmation after a handover, the line-scan badge and
    result on a staff phone, and the connect-a-phone dialog. */
@@ -1478,13 +1466,12 @@
 .consoleDesk .fieldContext:not(:has(:global(.staff-select-field) > :not([hidden]))) { display: none; }
 .consoleDesk .fieldContext label { position: static; width: auto; height: auto; margin: 0; clip: auto; }
 
-.consoleTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+.consoleTop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.consoleTop:empty { display: none; }
 .modeSwitch { display: grid; flex: 1 1 280px; max-width: 520px; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px; border-radius: var(--r-card); background: var(--surface-muted); }
 .modeSwitch button { min-height: 56px; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--muted); font: inherit; font-size: var(--text-xl); font-weight: var(--fw-heavy); cursor: pointer; }
 .modeSwitch button[data-value="IN"][aria-pressed="true"] { background: var(--success); color: var(--paper); }
 .modeSwitch button[data-value="OUT"][aria-pressed="true"] { background: var(--info); color: var(--paper); }
-/* 노트북 데스크 단축키 힌트 (UX 개선 11호). */
-.key { margin-left: var(--s2); padding: 0 var(--s2); border: 1px solid color-mix(in srgb, currentColor 70%, transparent); border-radius: var(--r-ctl); font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); }
 .modeSwitch button:disabled:not([aria-pressed="true"]) { cursor: default; opacity: 0.5; }
 .modeSwitch button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 /* 데스크 | 부스 인증 (현장 관리, 부스 인증이 스태프 확인일 때만). 입장·퇴장 전환보다 작게 둔다. */
@@ -1493,14 +1480,23 @@
 .consoleTask button[aria-pressed="true"] { background: var(--ink); color: var(--paper); font-weight: var(--fw-heavy); }
 .consoleTask button:disabled:not([aria-pressed="true"]) { cursor: default; opacity: 0.5; }
 .consoleTask button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.consoleCount { display: grid; justify-items: end; margin: 0 0 0 auto; }
+.consoleCount { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2); margin: 0; }
 .consoleCount strong { font-size: var(--display-xl); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; line-height: 1; }
-.consoleCount span { color: var(--muted); font-size: var(--text-sm); }
-.consolePlace { flex-basis: 100%; margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.consoleCount span { color: var(--ink); font-size: var(--text-md); font-weight: var(--fw-strong); }
+.consolePlace { margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); }
 
 .consoleDesk .fieldStage { min-height: 420px; border: 3px solid var(--mode); border-radius: var(--r-card); background: var(--mode-soft); color: var(--ink); }
 /* The console stage is light (mode-soft), so the idle line uses body ink, not the dark /staff stage's paper tint. */
 .consoleDesk .idleText { color: var(--ink); }
+/* 거절(owner 2026-12-28 시안 가-3): 까닭과 다음에 할 일을 같은 자리에 크게 보여 준다. */
+.consoleDesk .reason:not([data-hold]) { max-width: 30ch; padding: 0; background: transparent; font-size: var(--text-lg); font-weight: var(--fw-strong); }
+/* 좁은 화면에서는 결과가 길면 칸이 따라 자란다. 안에서 따로 밀어 올려야 단추가 보이는 일이 없게 한다.
+   칸은 넘치는 것을 자르기만 하고(clip) 스크롤 칸이 되지 않는다: hidden이면 아래에 붙는 버튼 줄(data-hold)이 화면 밖에 남는다. */
+@media (max-width: 1023px) {
+  .consoleDesk .fieldStage:not([data-camera]) { overflow: clip; }
+  .consoleDesk .fieldStage:not([data-camera]) > .overlay { position: relative; inset: auto; min-height: 414px; }
+  .consoleDesk .fieldStage:not([data-camera]) > .overlay > .overlayInner { overflow: visible; }
+}
 .consoleDesk .handed { background: var(--mode-soft); }
 .consoleDesk .handed span { color: var(--mode); }
 
@@ -1508,41 +1504,42 @@
 .modeTitle { margin: 0; color: inherit; font-size: var(--display-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 1.15; }
 .modeHint { margin: 0; color: inherit; font-size: var(--text-md); font-weight: var(--fw-strong); line-height: var(--lh-body); opacity: 0.78; }
 
-.consoleSide { display: flex; flex-direction: column; gap: var(--s2); align-self: start; }
-.sideHead { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-heavy); }
+.consoleSide { display: flex; flex-direction: column; gap: var(--s5); align-self: start; }
 
-.consoleBar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--line); }
-.consoleBar .barButton { justify-content: center; border: 1px solid var(--line); }
+.consoleBar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .barToggle { display: flex; min-height: var(--control-min-size); align-items: center; gap: var(--s2); margin-left: auto; font-size: var(--text-sm); font-weight: var(--fw-heavy); cursor: pointer; }
-.barToggle input { width: 20px; height: 20px; accent-color: var(--brand-hover); }
-.barHint { flex-basis: 100%; margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+.barToggle input { width: 20px; height: 20px; accent-color: var(--ink); }
 /* U7: the badge printer is a desk computer option; phone widths (the console 접수 bar) do not show it. */
-@media (max-width: 768px) { .barToggle, .barHint { display: none; } }
+@media (max-width: 768px) { .barToggle { display: none; } }
 
-.moreList { display: grid; gap: var(--s2); }
-.moreList > * { justify-content: flex-start; }
+/* 받기 설정: 이름과 설명은 왼쪽, 고르는 것은 오른쪽. 줄마다 하나씩이다. */
+.setRows { display: grid; color: var(--ink); word-break: keep-all; }
+.setRow { display: flex; min-height: 72px; align-items: center; justify-content: space-between; gap: var(--s4); margin: 0; padding-block: var(--s3); border-top: 1px solid var(--line); }
+.setRow > span { display: grid; min-width: 0; gap: var(--s1); }
+.setRow b { font-size: var(--text-md); font-weight: var(--fw-heavy); }
+.setRow small { color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-regular); }
+.setRow select { flex: 0 1 220px; min-width: 120px; min-height: var(--control-min-size); }
+.setSteps { display: grid; gap: var(--s3); margin: 0; padding-left: var(--s5); list-style: decimal; line-height: var(--lh-body); word-break: keep-all; }
 
 @media (min-width: 1024px) {
   .fieldApp.consoleDesk[data-wide="true"] { --fld-name: 4.5rem; --fld-verdict: 2rem; grid-template-columns: minmax(0, 1fr) 280px; }
   /* 260px of chrome above and below the stage + the console header (title row 44px, 44px tabs, gaps: about 116px, V3.3 V8). */
   .consoleDesk[data-wide="true"] > .fieldStage { grid-column: 1; min-height: max(420px, calc(100svh - 376px)); }
-  /* 옆 칸의 최근 처리 목록이 길어져도 스테이지가 따라 늘어나지 않는다(HD1: 「네임택 인쇄」·「다음 참가자」가 화면 밖으로 밀리지 않게). */
+  /* 옆 칸의 최근 처리 목록이 길어져도 스테이지가 따라 늘어나지 않는다(HD1: 「명찰 인쇄」·「다음 참가자」가 화면 밖으로 밀리지 않게). */
   .consoleDesk[data-wide="true"] > .fieldStage { align-self: start; }
   /* Without the tabs (경품 off) the header is the title row alone (about 56px): give the tab row back. */
-  [data-entry-head]:not(:has([data-console-view-switch])) + .consoleDesk[data-wide="true"] > .fieldStage { min-height: max(420px, calc(100svh - 316px)); }
-  .consoleDesk[data-wide="true"] > .consoleSide { grid-column: 2; }
+  [data-entry-head]:not(:has([data-console-view-switch])) + .consoleDesk[data-wide="true"] > .fieldStage { min-height: max(360px, calc(100svh - 344px)); }
+  /* 옆 칸은 스캔 칸과 같은 높이다: 줄 높이를 정하지 않고(0) 정해진 높이를 채운다(100%). 목록은 그 안에서 움직인다(desk-recent-panel). */
+  .consoleDesk[data-wide="true"] > .consoleSide { height: 0; min-height: 100%; grid-column: 2; }
 }
 
 /* A laptop on the staff screen shows the same words on the dark stage. */
 .eventWorkPage .modeIdle { color: var(--fld-fg); }
 
-@media (max-width: 560px) {
-  .consoleCount { display: flex; align-items: baseline; gap: var(--s2); }
-  .consoleCount strong { font-size: var(--h2); }
-}
 
 /* Standing desk status below the bar on a phone, tablet or kiosk (a wide screen keeps it in the side column). */
-.deskBelow { width: 100%; padding: var(--s3) var(--s3) var(--s5); }
+.deskBelow { display: grid; width: 100%; gap: var(--s5); padding: var(--s4) var(--s3) var(--s5); }
+@media (max-width: 768px) { :global(.operations-page) .deskBelow { padding-inline: 0; } }
 
 /* Kiosk screens (16:9, 4:3, 9:16, 3:4): the column grows with the screen, nothing scrolls sideways. */
 @media (min-width: 768px) and (orientation: portrait) {

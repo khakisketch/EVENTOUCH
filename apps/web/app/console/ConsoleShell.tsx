@@ -4,22 +4,26 @@ import { Avatar } from "@astryxdesign/core/Avatar";
 
 import ProductButton from "../ui/ProductButton";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import Link from "../ui/ProductLink";
 import { usePathname, useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../auth-redirect";
-import { CONSOLE_PAGES, EVENT_MENU_GROUPS, consolePageHref, eventMenuShortcuts, isMenuPageVisible, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, type ConsolePageId, type EventMenuGroup } from "./console-navigation";
-import { MENU_ICONS } from "./menu-icons";
-import { BackIcon, BarsIcon, ExternalLinkIcon, SearchIcon } from "./console-ui/ConsoleIcons";
-import { ConsoleViewContext } from "./console-ui/ConsoleViewSwitch";
+import { CONSOLE_PAGES, consolePageHref, eventMenuShortcuts, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, sectionOf, visibleMenuGroups, visibleSectionPages, type ConsolePageId, type EventMenuGroup } from "./console-navigation";
+import { MENU_ICONS, SECTION_ICONS } from "./menu-icons";
+import SectionTabs, { SectionTabsContext } from "./console-ui/SectionTabs";
+import barStyles from "./console-ui/console-eventbar.module.css";
+import { BackIcon, BarsIcon, BrandMarkIcon, BroadcastIcon, HelpCircleIcon, SearchIcon, SidePanelIcon } from "./console-ui/ConsoleIcons";
 import EventMenuSearch from "./console-ui/EventMenuSearch";
 import EventSwitcher from "./console-ui/EventSwitcher";
 import ConsoleRouteSkeleton from "./console-ui/ConsoleRouteSkeleton";
 import NavLinkPending, { NAV_STATUS_ID } from "./NavLinkPending";
+import { takeConsoleAutoEntry } from "./console-auto-entry";
 import { useConsoleLeaveConfirmation, useConsoleLeaving } from "./console-draft-guard";
+import { unsavedInputOpen, useLiveReload } from "../../lib/live-changes";
 import { consoleFetch, invalidateConsoleReads, SESSION_EXPIRED_EVENT, subscribeConsoleFreshness, warmConsoleRead } from "../../lib/console-api";
+import { DialogsHeldContext } from "./console-ui/ConsoleDialog";
 import ConsoleNotice from "./console-ui/ConsoleNotice";
 import freshnessStyles from "./console-ui/freshness.module.css";
 import OrganizationSwitcher, { OrganizationContextNotice } from "../OrganizationSwitcher";
@@ -35,14 +39,16 @@ type ShellData = {
   userName: string;
   role: string;
   roleLabel: string;
+  /** The viewer's role in the current event (the rail's user block names it, as the mockup does): 행사 관리자 / 행사 담당자 / 현장 스태프. */
+  eventRoleLabel: string;
   canSeeEvents: boolean;
   canSeeClients: boolean;
   canManageTeam: boolean;
   canManageEvidencePhotos: boolean;
   canDisplay: boolean;
-  canScreenPolicy: boolean;
   scopedEventId: string | null;
-  currentEventFeatures: string[];
+  /** 이 행사가 대형 화면을 쓰고 있는지. */
+  currentEventScreen: boolean;
   currentEventName: string | null;
   canAccessCurrentEvent: boolean;
   currentEventMeta: {
@@ -60,9 +66,6 @@ type ShellData = {
   /** Approvals waiting per event; ended and archived queues are left out. */
   pendingByEvent: Record<string, number>;
 };
-
-/** The features of an event not read yet: one array, so the context built from it stays the same object. */
-const NO_EVENT_FEATURES: string[] = [];
 
 function stageLabel(stage: string): string {
   switch (stage) {
@@ -132,24 +135,6 @@ function TeamIcon() {
   );
 }
 
-function AttendeePageIcon() {
-  return (
-    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      <rect x="7" y="3.75" width="10" height="16.5" rx="2" />
-      <path d="M10.5 17.5h3" />
-    </svg>
-  );
-}
-
-function ScreenIcon() {
-  return (
-    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      <rect x="3.75" y="4.75" width="16.5" height="11.5" rx="2" />
-      <path d="M9 20.25h6M12 16.25v4" />
-    </svg>
-  );
-}
-
 // Menu intent (2026-11-23): the data read of the screen a link opens can start
 // as soon as the pointer rests on the link, or a finger touches it, so it runs
 // alongside the route payload instead of after it. Only event screens read
@@ -171,7 +156,20 @@ function menuLinkHref(target: EventTarget | null): string | null {
   return anchor ? anchor.getAttribute("href") : null;
 }
 
+// The slide deck of a report opens in its own tab, full screen and printable:
+// no rail, header or notices around it.
+const REPORT_SLIDES_PATH = /^\/console\/events\/[^/]+\/reports\/[^/]+\/slides\/?$/;
+// 「라이브 화면」(every TV at once) is a window of its own, left open on a second monitor.
+const TV_WALL_PATH = /^\/console\/events\/[^/]+\/tvs\/?$/;
+
 export default function ConsoleShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() ?? "";
+  if (REPORT_SLIDES_PATH.test(pathname)) return <>{children}</>;
+  if (TV_WALL_PATH.test(pathname)) return <>{children}</>;
+  return <ConsoleShellFrame>{children}</ConsoleShellFrame>;
+}
+
+function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
   const organization = useOperatorContextSnapshot();
   const pathname = usePathname() ?? "/console";
   const router = useRouter();
@@ -232,6 +230,12 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   useEffect(() => {
     setPortalReady(true);
   }, []);
+
+  // A tab that opened straight on an event (a link, a bookmark) has had its landing: 「전체 행사」 must then show the list,
+  // not jump back to the one running event.
+  useEffect(() => {
+    if (pathname !== "/console") takeConsoleAutoEntry();
+  }, [pathname]);
 
   useEffect(() => {
     let cancelled = false;
@@ -345,24 +349,30 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
               ? "조직 소유자"
               : "운영자";
 
+        const currentMembership = memberships.find((item) => item.accountId === userId && item.eventId === eventId);
+        const membershipWrite = Array.isArray(currentMembership?.write) ? currentMembership.write : null;
+        const eventRoleLabel = role === "STAFF"
+          ? "현장 스태프"
+          : role === "MANAGER" && membershipWrite && !membershipWrite.includes("all")
+            ? "행사 담당자"
+            : "행사 관리자";
+
         if (!cancelled) {
           setShellError(false);
           setShellData({
             userName: workingContext.userName.trim() || "운영자",
             role,
             roleLabel,
+            eventRoleLabel,
             canSeeEvents:
               isOrganizationOwner || role === "MANAGER" ||
               orgPermissions.includes("events.view") || orgPermissions.includes("events.all"),
             canSeeClients: hasOrgPermission("clients.manage"),
             canManageTeam: hasOrgPermission("team.manage"),
             canDisplay: canWriteEvent({role, userId, memberships, eventId}, "display.set"),
-            canScreenPolicy: canWriteEvent({role, userId, memberships, eventId}, "screen.publicFields"),
             canManageEvidencePhotos: role === "AGENCY" || (role === "MANAGER" && hasCurrentMembership),
             scopedEventId: eventId,
-            currentEventFeatures: Array.isArray(currentEvent?.features)
-              ? currentEvent.features.filter((value): value is string => typeof value === "string")
-              : [],
+            currentEventScreen: Array.isArray(currentEvent?.features) && currentEvent.features.includes("screen"),
             currentEventName: currentEvent ? text(currentEvent.name).trim() || "선택한 행사" : null,
             canAccessCurrentEvent,
             currentEventMeta,
@@ -489,8 +499,12 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
 
   useEffect(() => subscribeConsoleFreshness(({ source }) => {
     setShellTick((tick) => tick + 1);
-    if (source !== "write") setUpdateAvailable(true);
-  }), []);
+    // An event screen follows other devices by itself (live-changes); only unsaved input still needs the operator's own press.
+    if (source !== "write" && (!eventId || unsavedInputOpen())) setUpdateAvailable(true);
+  }), [eventId]);
+  // Menu counts and the event's name and stage follow every device too.
+  useLiveReload(shellData?.scopedEventId === eventId && shellData?.canAccessCurrentEvent ? eventId : null,
+    () => setShellTick((tick) => tick + 1), { always: true, gapMs: 5000 });
 
   useEffect(() => setUpdateAvailable(false), [pathname]);
 
@@ -510,12 +524,14 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   const showCurrentEvent = Boolean(
     isEventPath && shellData?.scopedEventId === eventId && shellData?.canAccessCurrentEvent && shellData.currentEventName
   );
+  // The address names the event, but its name and this account's place in it are still on their way: the first paint, or another event was opened.
+  // The top bar and the tab row hold their places meanwhile, so the page never jumps down.
+  const awaitingEvent = isEventPath && !shellError && shellData?.scopedEventId !== eventId;
   // This is a display gate only; server reads and command authorization remain authoritative.
   const showOperatorNavBadges = Boolean(
     shellData && ["AGENCY", "MANAGER"].includes(shellData.role)
   );
   const eventMeta = shellData?.currentEventMeta ?? null;
-  const eventFeatures = shellData?.currentEventFeatures ?? NO_EVENT_FEATURES;
   const showPendingApprovalBadge = Boolean(
     showOperatorNavBadges && eventMeta && eventMeta.pending > 0 && isApprovalQueueRelevant(eventMeta.stage)
   );
@@ -524,20 +540,12 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   );
   const showManualDueBadge = Boolean(showOperatorNavBadges && eventMeta && (eventMeta.manualDue > 0 || (messageSummary?.eventId === eventId && messageSummary.due)));
   const showMessageSummaryUnknown = Boolean(showOperatorNavBadges && messageSummary?.eventId === eventId && messageSummary.status === "unknown");
-  // One object per change, not per render: every screen under the shell reads it, and most renders of the shell change none of these.
-  const scopedHere = shellData?.scopedEventId === eventId;
-  const canManageEvidencePhotos = shellData?.canManageEvidencePhotos ?? null;
-  // What decides which menu rows are drawn; the rows a hidden page hangs under (경품 지급 without 추첨) depend on it too.
-  const menuContext = useMemo(() => ({ features: eventFeatures, canManageEvidencePhotos: Boolean(canManageEvidencePhotos) }), [eventFeatures, canManageEvidencePhotos]);
-  const railPageId = currentPageId ? railPageFor(currentPageId, menuContext) : undefined;
-  const staffViewer = shellData ? shellData.role === "STAFF" : null;
-  const shellEventName = showCurrentEvent ? shellData?.currentEventName ?? null : null;
-  const viewContext = useMemo(
-    () => ({ eventFeatures: scopedHere ? eventFeatures : null, canManageEvidencePhotos, eventName: shellEventName, staffViewer,
-      eventSlug: scopedHere ? shellData?.currentEventMeta?.slug ?? null : null,
-      eventPublic: scopedHere && eventMeta ? ["READY", "LIVE", "ENDED"].includes(eventMeta.stage ?? "") : null }),
-    [scopedHere, eventFeatures, canManageEvidencePhotos, shellEventName, staffViewer, shellData?.currentEventMeta?.slug, eventMeta],
-  );
+  const canManageEvidencePhotos = shellData?.canManageEvidencePhotos ?? false;
+  // What decides which menu pages are drawn: the account's permission, never a feature switch (a feature turns on by being used).
+  const menuContext = useMemo(() => ({ canManageEvidencePhotos }), [canManageEvidencePhotos]);
+  const railPageId = currentPageId ? railPageFor(currentPageId) : undefined;
+  // The page lights the menu that holds it, and that menu's pages are the tab row.
+  const currentSection = currentPageId ? sectionOf(currentPageId) : undefined;
   const switcherPending = showOperatorNavBadges ? shellData?.pendingByEvent : undefined;
   const otherEventsPending = Object.entries(switcherPending ?? {})
     .reduce((sum, [id, count]) => (id === eventId ? sum : sum + count), 0);
@@ -968,43 +976,6 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     ) : null;
   }
 
-  /**
-   * The rail's foot on event screens: the attendee page and the venue screen open in a new tab (V3.3 V13). They are
-   * plain links, not broadcast commands; the venue screen link is absent while the event's 대형 화면 feature is off.
-   * Only READY, LIVE and ENDED events have public pages (server/public-events.js): before that each row is disabled
-   * with its reason (aria-disabled, no href) instead of a link to a page that answers 404.
-   */
-  function renderRailOpenLinks() {
-    const slug = shellData?.currentEventMeta?.slug;
-    if (!showCurrentEvent || !eventId || !slug) return null;
-    const screenOn = eventFeatures.includes("screen");
-    const isPublic = ["READY", "LIVE", "ENDED"].includes(eventMeta?.stage ?? "");
-    // Only an archived event is closed for good; every other non-public stage is still being prepared.
-    const reason = eventMeta?.stage === "ARCHIVED" ? "보관된 행사의 참가자 페이지는 열 수 없습니다." : "행사 준비를 마친 뒤 열 수 있습니다.";
-    const row = (label: string, icon: React.JSX.Element, href: string, target: string, rel?: string) => isPublic ? (
-      <Link className="console-nav-item console-rail-open" href={href} target={target} rel={rel} data-rail-tip={`${label} (새 탭)`}>
-        {icon}
-        <span className="console-nav-label">{label}<span className="sr-only"> (새 탭)</span></span>
-        <ExternalLinkIcon className="console-rail-open-mark" />
-      </Link>
-    ) : (
-      <button type="button" className="console-nav-item console-rail-open" aria-disabled="true" data-rail-tip={`${label} · ${reason}`} title={reason}>
-        {icon}
-        <span className="console-nav-label">{label}<span className="sr-only">. {reason}</span></span>
-      </button>
-    );
-    return (
-      <div className="console-rail-foot" role="group" aria-label="참가자 페이지와 대형 화면">
-        {row("참가자 페이지 열기", <AttendeePageIcon />, `/event/${encodeURIComponent(slug)}`, "_blank", "noopener noreferrer")}
-        {/* W38: one 대형 화면 entry. It opens the control drawer (현재 송출, 가리기, 관객 창 열기); nothing is sent by opening it. */}
-        {screenOn ? <button type="button" className="console-nav-item console-rail-open" aria-haspopup="dialog" data-rail-tip="대형 화면"
-          onClick={() => window.dispatchEvent(new CustomEvent("eventouch:open-screen-control", { detail: { eventId } }))}>
-          <ScreenIcon /><span className="console-nav-label">대형 화면</span>
-        </button> : null}
-      </div>
-    );
-  }
-
   function pageHref(pageId: ConsolePageId): string | undefined {
     if (!eventId) return undefined;
     if (pageId === "participants") {
@@ -1014,26 +985,21 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     }
     if (pageId === "messages") {
       return showMessageAttentionBadge
-        ? `${eventBasePath}/messages?attention=1#history-heading`
+        ? `${eventBasePath}/messages?attention=1`
         : `${eventBasePath}/messages`;
     }
     return consolePageHref(pageId, eventId);
   }
 
-  function isPageVisible(pageId: ConsolePageId): boolean {
-    return isMenuPageVisible(pageId, menuContext);
-  }
-
-  // The event menu is the proposal's seven groups (EVENT_MENU_GROUPS, v1.2); a row of a permission the
-  // account lacks is left out (the feature rows always stay: their screen carries the 사용함/사용안함 switch) and a group with no row left goes with it. A search also offers the screens that live under a row
-  // (기간 분석, 명단 가져오기, 무대 진행, 경품 지급 …) as shortcuts, each with its own visibility.
+  // The event menu (EVENT_MENU_GROUPS); a page of a permission the account lacks is left out. A search also offers the screens that
+  // live under a page (명단 가져오기, 참가 접수, 공지사항, 일정 …) as shortcuts.
   const itemsForQuery = (query: string) => {
-    const visibleIds = EVENT_MENU_GROUPS.flatMap((group) => group.items).filter((id) => isPageVisible(id));
+    const groups = visibleMenuGroups(menuContext);
     return {
-      groups: EVENT_MENU_GROUPS
-        .map((group): EventMenuGroup => ({ ...group, items: group.items.filter((id) => isPageVisible(id) && matchesEventMenu(id, query)) }))
+      groups: groups
+        .map((group): EventMenuGroup => ({ ...group, items: group.items.filter((id) => matchesEventMenu(id, query)) }))
         .filter((group) => group.items.length > 0),
-      shortcuts: visibleIds.flatMap((id) => eventMenuShortcuts(id, eventId ?? undefined, query, menuContext).filter((shortcut) => !shortcut.pageId || isPageVisible(shortcut.pageId))),
+      shortcuts: groups.flatMap((group) => group.items).flatMap((id) => eventMenuShortcuts(id, eventId ?? undefined, query)),
     };
   };
   const matchingItems = itemsForQuery(eventMenuQuery);
@@ -1050,14 +1016,12 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         </span>
       );
     }
-    if (pageId === "messageScheduled" && showManualDueBadge) {
-      return <span className="nav-badge" role="img" aria-label="실행을 기다리는 예약 발송이 있습니다" title="실행을 기다리는 예약 발송이 있습니다.">확인</span>;
-    }
     if (pageId === "messages") {
+      if (showManualDueBadge) return <span className="nav-badge" role="img" aria-label="보내기를 기다리는 예약이 있습니다" title="보내기를 기다리는 예약이 있습니다.">확인</span>;
       return showMessageAttentionBadge ? (
-        <span className="nav-badge" role="img" aria-label="발송 기록에 확인할 항목이 있습니다" title="확인할 발송 기록이 있습니다.">확인</span>
+        <span className="nav-badge" role="img" aria-label="보낸 내역에 확인할 것이 있습니다" title="보낸 내역에 확인할 것이 있습니다.">확인</span>
       ) : showMessageSummaryUnknown ? (
-        <span className="nav-badge" role="img" aria-label="예약 발송 상태를 확인하지 못했습니다" title="예약 발송 상태를 확인하지 못했습니다. 발송 기록에서 확인해 주세요.">상태 확인</span>
+        <span className="nav-badge" role="img" aria-label="예약 발송 상태를 확인하지 못했습니다" title="예약 발송 상태를 확인하지 못했습니다. 보낸 내역에서 확인해 주세요.">상태 확인</span>
       ) : null;
     }
     return null;
@@ -1080,18 +1044,69 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     });
   }
 
+  /** A section's badge: the first page of it that has one (승인 대기 on 참가자·출입, 확인 on 문자·알림톡). */
+  function renderSectionBadges(group: EventMenuGroup) {
+    for (const pageId of group.items) {
+      const badge = renderPageBadges(pageId);
+      if (badge) return badge;
+    }
+    return null;
+  }
+
+  /** A menu opens its first page; while approvals wait, 참가자 등록 opens the waiting list its badge counts. */
+  function sectionHref(group: EventMenuGroup): string | undefined {
+    const first = group.items.includes("participants") && showPendingApprovalBadge ? "participants" : group.items[0];
+    return first ? pageHref(first) : undefined;
+  }
+
+  /**
+   * 메뉴 여덟 개(owner 2026-12-28, 시안 1-메뉴): 이름 아래에 안에 든 화면이 늘 보이고, 누르면 그 메뉴의 첫 화면이 열린다(나머지는 화면 위 탭).
+   * 읽어 주는 이름은 메뉴 이름과 표시(승인 대기 3건)이고, 작은 글자는 설명으로 붙는다. 접은 메뉴에는 아이콘만 남는다.
+   */
+  function renderSections(groups: readonly EventMenuGroup[], variant: "rail" | "menu") {
+    const rail = variant === "rail";
+    return groups.map((group) => {
+      const href = sectionHref(group);
+      if (!href) return null;
+      const SectionIcon = SECTION_ICONS[group.id];
+      const active = currentSection?.id === group.id;
+      const id = `${variant}-section-${group.id}`;
+      const badge = renderSectionBadges(group);
+      return (
+        <Fragment key={group.id}>
+          {group.id === "settings" ? <div className={rail ? "console-nav-divider" : "console-menu-divider"} role="separator" /> : null}
+          {/* 작은 글자는 링크 밖에 겹쳐 둔다: 링크의 이름은 메뉴 이름 하나이고, 누르는 자리는 작은 글자까지 덮는다. */}
+          <div className="console-section-row">
+            <Link className={`${rail ? `console-nav-item console-workspace-link${active ? " active" : ""}` : "console-menu-subitem"} console-section`} href={href}
+              aria-current={active ? "page" : undefined} aria-describedby={`${id}-hint`}
+              data-rail-tip={rail ? group.label : undefined} data-menu-section={group.id}>
+              {SectionIcon ? <SectionIcon /> : null}
+              <span className="console-section-text"><span className="console-nav-label">{group.label}</span></span>
+              {badge ? <span className="console-section-badge">{badge}</span> : null}
+              <NavLinkPending />
+            </Link>
+            <span id={`${id}-hint`} className="console-section-hint">{group.hint}</span>
+          </div>
+        </Fragment>
+      );
+    });
+  }
+
+  const searchingMenu = eventMenuQuery.trim() !== "";
+
   function renderEventHubs() {
+    const searching = !railCollapsed && railSearchOpen && searchingMenu;
     return (
       <div key="items" className="console-hub-groups" role="group" aria-label="행사 메뉴">
-        {railItems.shortcuts.length ? (
+        {searching && railItems.shortcuts.length ? (
           <div className="console-nav-group" role="group" aria-label="바로가기">{renderShortcuts(railItems.shortcuts, "console-nav-item console-workspace-link")}</div>
         ) : null}
-        {railItems.groups.map((group) => (
-          <div key={group.id} className="console-nav-group" role="group" aria-labelledby={`rail-group-${group.id}`} data-menu-group={group.id}>
-            <p className="nav-section-label" id={`rail-group-${group.id}`}>{group.label}</p>
-            {renderRailPages(group.items)}
-          </div>
-        ))}
+        {searching ? (
+          // A search lists the matching pages themselves; without one the rail shows the menus.
+          <div className="console-nav-group" role="group" aria-label="찾은 메뉴">{railItems.groups.flatMap((group) => renderRailPages(group.items))}</div>
+        ) : (
+          <div className="console-nav-group" role="group" aria-label="행사 메뉴 묶음">{renderSections(railItems.groups, "rail")}</div>
+        )}
       </div>
     );
   }
@@ -1139,22 +1154,16 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
                 <div className="console-menu-subnav">{renderShortcuts(matchingItems.shortcuts, "console-menu-subitem console-menu-shortcut")}</div>
               </div>
             ) : null}
-            {matchingItems.groups.map((group) => (
-              <div key={group.id} className="console-menu-hub-group" role="group" aria-labelledby={`menu-group-${group.id}`} data-menu-group={group.id}>
-                <p className="console-menu-hub" id={`menu-group-${group.id}`}>{group.label}</p>
+            {searchingMenu ? (
+              <div className="console-menu-hub-group" role="group" aria-label="찾은 메뉴">
                 <div className="console-menu-subnav">
-                  {group.items.map((pageId) => {
+                  {matchingItems.groups.flatMap((group) => group.items).map((pageId) => {
                     const pageLink = pageHref(pageId);
                     if (!pageLink) return null;
                     const active = railPageId === pageId;
                     const RailIcon = MENU_ICONS[pageId];
                     return (
-                      <Link
-                        key={pageId}
-                        className="console-menu-subitem"
-                        href={pageLink}
-                        aria-current={active ? "page" : undefined}
-                      >
+                      <Link key={pageId} className="console-menu-subitem" href={pageLink} aria-current={active ? "page" : undefined}>
                         {RailIcon ? <RailIcon /> : null}
                         <span>{railLabel(pageId)}</span>
                         {renderPageBadges(pageId)}
@@ -1164,7 +1173,11 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
                   })}
                 </div>
               </div>
-            ))}
+            ) : (
+              <div className="console-menu-hub-group" role="group" aria-label="행사 메뉴 묶음">
+                <div className="console-menu-subnav">{renderSections(matchingItems.groups, "menu")}</div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1178,11 +1191,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         role="group"
         aria-labelledby={eventsLinkId}
       >
-        <div key={railCollapsed ? "collapsed" : "expanded"} className="nav-event-card" data-rail-tip={shellData?.currentEventName ?? "현재 행사"}>
-          <EventSwitcher eventId={eventId} pageId={currentPageId ?? "overview"} variant="rail" pending={switcherPending} resetKey={pathname}>
-            {renderEventCard()}
-          </EventSwitcher>
-        </div>
+        {/* 2026-12-21: the event name and its switch are in the top bar (renderEventBar); the rail is only the menus. */}
         {railSearchOpen && !railCollapsed ? (
           <div id="rail-event-menu-search">
             <EventMenuSearch query={eventMenuQuery} onChange={setEventMenuQuery} resultCount={menuResultCount} resultsId="rail-event-menu-results" onDismiss={() => closeRailSearch(true)} />
@@ -1201,6 +1210,51 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         ))}
       </div>
     ) : null;
+  }
+
+  /** The human stage word of the top bar chip: 기획 중 / 준비 중 / 진행 중 / 종료 (never the raw code), the same four steps 행사 홈 draws. */
+  function barStage(stage: string): { label: string; tone: string } {
+    if (stage === "LIVE") return { label: "진행 중", tone: "live" };
+    if (stage === "DRAFT") return { label: "기획 중", tone: "planned" };
+    if (stage === "READY") return { label: "준비 중", tone: "planned" };
+    if (stage === "ENDED") return { label: "종료", tone: "ended" };
+    if (stage === "ARCHIVED") return { label: "보관", tone: "ended" };
+    return { label: "단계 미정", tone: "unknown" };
+  }
+
+  /** Top bar of every event page (2026-12-21, codex mockup): collapse button, event name with its switcher, stage chip, 도움말. 2026-12-24 owner: no 대형 화면 / 참가자 페이지 buttons here or in the menu foot. */
+  function renderEventBar() {
+    if (awaitingEvent) return <div className={barStyles.bar} aria-hidden="true" />;
+    if (!showCurrentEvent || !eventId) return null;
+    const stage = barStage(eventMeta?.stage ?? "");
+    return (
+      <header className={barStyles.bar} aria-label="행사 정보" data-event-bar="">
+        <ProductButton type="button" variant="ghost" className={barStyles.toggle} aria-label={railCollapsed ? "사이드 메뉴 펼치기" : "사이드 메뉴 접기"}
+          aria-expanded={!railCollapsed} aria-controls="console-rail-nav" icon={<SidePanelIcon />} onClick={() => toggleRail()} />
+        <EventSwitcher eventId={eventId} pageId={currentPageId ?? "overview"} variant="bar" pending={switcherPending} resetKey={pathname}>
+          <span className={barStyles.name} title={shellData?.currentEventName ?? undefined}>{shellData?.currentEventName}</span>
+          {/* 2026-12-25 owner: the other-events approvals dot of the old rail card, back beside the event name. */}
+          {otherEventsPending > 0 ? <span className={barStyles.pending} role="img" aria-label={`다른 행사 승인 대기 ${otherEventsPending}건`} title={`다른 행사 승인 대기 ${otherEventsPending}건`} data-bar-pending="">{otherEventsPending}</span> : null}
+        </EventSwitcher>
+        <span className={barStyles.chip} data-tone={stage.tone}>
+          {stage.tone === "live" ? <BroadcastIcon className={barStyles.chipIcon} /> : <span className={barStyles.dot} aria-hidden="true" />}{stage.label}
+        </span>
+        <span className={barStyles.spacer} />
+        <div className={barStyles.tools}>
+          <Link className={barStyles.tool} href="/help" target="_blank" rel="noopener noreferrer"><HelpCircleIcon />도움말<span className="sr-only"> (새 탭)</span></Link>
+        </div>
+      </header>
+    );
+  }
+
+  /** The tab row of the menu the page belongs to: its pages, in menu order. A menu with one page draws no row. */
+  function renderSectionTabs() {
+    if ((!showCurrentEvent && !awaitingEvent) || !eventId || !currentSection) return null;
+    const tabs = (awaitingEvent ? currentSection.items : visibleSectionPages(currentSection, menuContext)).flatMap((pageId) => {
+      const href = pageHref(pageId);
+      return href ? [{ pageId, label: railLabel(pageId), href, badge: awaitingEvent ? undefined : renderPageBadges(pageId) }] : [];
+    });
+    return <SectionTabs label={`${currentSection.label} 화면`} tabs={tabs} currentPageId={railPageId} waiting={awaitingEvent} />;
   }
 
   const organizationPermissionSummary = shellData
@@ -1329,7 +1383,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
 
 
   return (
-    <div className="console-shell" data-rail={railCollapsed ? "collapsed" : "expanded"}>
+    <div className="console-shell" data-rail={railCollapsed ? "collapsed" : "expanded"} data-eventbar={showCurrentEvent ? "true" : undefined}>
       <div id={NAV_STATUS_ID} className="sr-only" role="status" />
       {/* The collapse handle straddles the rail edge. It sits outside the rail so the rail neither
           clips it nor has to be raised over the page (and over dialogs rendered inside it). */}
@@ -1396,13 +1450,12 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
                   </div>
                 ) : null}
               </div>
-              {renderRailOpenLinks()}
             </nav>
           </div>
         ) : null}
         <div className="console-brand-row">
           <Link className="console-brand" href="/console">
-            <span className="console-wordmark">EVENTOUCH</span>
+            <span className="console-wordmark"><BrandMarkIcon className="console-brand-mark" />EVENTOUCH</span>
             <NavLinkPending edge />
           </Link>
           {showCurrentEvent && !railCollapsed ? (
@@ -1424,7 +1477,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           ref={mobileOperatorTriggerRef}
           type="button"
           className="operator-block operator-menu-trigger operator-mobile-trigger"
-          aria-label={`계정 메뉴, ${userName}, ${shellData?.roleLabel ?? "역할 확인 중"}`}
+          aria-label={`계정 메뉴, ${userName}, ${isEventPath ? shellData?.eventRoleLabel : shellData?.roleLabel ?? "역할 확인 중"}`}
           aria-haspopup="dialog"
           aria-expanded={operatorMenuOpen}
           aria-controls="operator-menu"
@@ -1435,10 +1488,8 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
 
         <nav ref={desktopNavRef} className="side-nav desktop-side-nav" id="console-rail-nav" aria-label="주요 메뉴">
           {isEventPath ? renderEventsLink("workspace-events-link", true) : renderOrgList("workspace-events-link", "workspace-clients-link", "workspace-team-link")}
-          {/* Only the event card and its menu scroll; 행사 above and the new-tab links below stay put. */}
+          {/* Only the event card and its menu scroll; 행사 above stays put. */}
           <div className="console-rail-scroll">{renderEventBranch("workspace-events-link")}</div>
-          {/* Event screens end with two new-tab links (참가자 페이지 · 대형 화면); organization screens have no foot. */}
-          {renderRailOpenLinks()}
         </nav>
 
         <div className="sidebar-bottom">
@@ -1456,7 +1507,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           >
             <span className="operator-identity">
               <strong>{userName}</strong>{" "}
-              <small>{shellData?.roleLabel ?? "역할 확인 중"} · {organization.context?.organizationName ?? "조직"}</small>
+              <small>{isEventPath ? shellData?.eventRoleLabel ?? "역할 확인 중" : `${shellData?.roleLabel ?? "역할 확인 중"} · ${organization.context?.organizationName ?? "조직"}`}</small>
             </span>
           </ProductButton>
         </div>
@@ -1465,6 +1516,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
       {menuItems}
 
       <div className="console-content-shell">
+        {renderEventBar()}
         <main id="main-content" className="console-main" tabIndex={-1}>
           <OrganizationContextNotice confirmLeave={confirmLeave} />
           <OperatorReceiptRecovery currentEventId={eventId} currentEventName={shellData?.currentEventName} />
@@ -1476,7 +1528,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
             // (2026-11-23). The address already names the screen, so its title,
             // description and tab row are drawn at their final place meanwhile
             // (W2, 2026-12-02): nothing moves when the role arrives.
-            <ConsoleRouteSkeleton pageId={currentPage?.pageId} eventId={eventId} />
+            <SectionTabsContext.Provider value={renderSectionTabs()}><ConsoleRouteSkeleton pageId={currentPage?.pageId} eventId={eventId} /></SectionTabsContext.Provider>
           ) : !organization.context ? <section className={freshnessStyles.selectionRequired}>
             <h1>작업할 조직을 선택하세요</h1>
             <p>소속 조직과 그곳에서 맡은 역할을 확인한 뒤 이동합니다.</p>
@@ -1501,10 +1553,12 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           ) : null}
           <fieldset disabled={organization.changed} className={freshnessStyles.contextLock}>
             <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 작업 중인 조직이 바뀌어 잠김" : ""}</legend>
-            <ConsoleViewContext.Provider value={viewContext}>
-              {showCurrentEvent && eventId && eventFeatures.includes("screen") && !organization.changed ? <EventScreenControl key={`${organization.context.organizationId}:${eventId}`} eventId={eventId} canDisplay={Boolean(shellData?.canDisplay && eventMeta?.stage !== "ARCHIVED")} canScreenPolicy={Boolean(shellData?.canScreenPolicy && eventMeta?.stage !== "ARCHIVED")} eventEnded={eventMeta?.stage === "ENDED"} /> : null}
+            <DialogsHeldContext.Provider value={organization.changed}>
+            <SectionTabsContext.Provider value={renderSectionTabs()}>
+              {showCurrentEvent && eventId && shellData?.currentEventScreen && !organization.changed ? <EventScreenControl key={`${organization.context.organizationId}:${eventId}`} eventId={eventId} canDisplay={Boolean(shellData?.canDisplay && eventMeta?.stage !== "ARCHIVED")} /> : null}
               <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content" inert={leaving} aria-busy={leaving || undefined}>{children}</div>
-            </ConsoleViewContext.Provider>
+            </SectionTabsContext.Provider>
+            </DialogsHeldContext.Provider>
           </fieldset>
           </>}
         </main>

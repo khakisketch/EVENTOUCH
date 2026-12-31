@@ -32,6 +32,8 @@ type ConsoleEmptyStateProps = {
   description?: ReactNode;
   /** A ProductButton or ProductLink. Keep it secondary unless this is the screen's one primary action. */
   action?: ReactNode;
+  /** 빈 칸 전체가 단추 하나가 된다: 눌러서 바로 채우는 칸(사진 올리기). action과 함께 쓰지 않는다. */
+  onPress?: () => void;
   /** Decorative icon; hidden from assistive technology. */
   icon?: ReactNode;
   /** Element for the title. Default `p`; use `h3` under a section h2 when the title belongs in the outline. */
@@ -49,7 +51,17 @@ export default function ConsoleEmptyState({
   icon,
   titleAs: Title = "p",
   className,
+  onPress,
 }: ConsoleEmptyStateProps) {
+  if (onPress) {
+    return (
+      <button type="button" className={[styles.empty, className].filter(Boolean).join(" ")} data-console-empty={kind} data-press="" onClick={onPress}>
+        {icon ? <span className={styles.icon} aria-hidden="true">{icon}</span> : null}
+        <span className={styles.title}>{title}</span>
+        {description ? <span className={styles.description}>{description}</span> : null}
+      </button>
+    );
+  }
   return (
     <div
       className={[styles.empty, className].filter(Boolean).join(" ")}

@@ -167,6 +167,16 @@ test('repeated wrong current passwords are throttled like login, without locking
   assert.equal((await login(account.email, CURRENT)).status, 200);
 });
 
+test('wrong current passwords sent together are counted one by one', async () => {
+  const account = await freshAccount();
+  const cookie = await sessionCookie(harness, account.id);
+  await harness.database.query("DELETE FROM login_attempts WHERE scope = 'address'");
+  const answers = await Promise.all(Array.from({ length: 20 }, (_, index) => (
+    change(cookie, { currentPassword: `wrong-password-${index}`, newPassword: 'brand-new-secret-7', commandId: commandId() }))));
+  assert.deepEqual([401, 429].map((status) => answers.filter((res) => res.status === status).length), [5, 15]);
+  await harness.database.query("DELETE FROM login_attempts WHERE scope = 'address'");
+});
+
 test('a success clears the failure counter', async () => {
   const account = await freshAccount();
   const cookie = await sessionCookie(harness, account.id);

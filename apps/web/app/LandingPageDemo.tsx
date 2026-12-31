@@ -41,7 +41,7 @@ const SHORTCUTS: ReadonlyArray<{ label: string; icon: LandingIconName }> = [
   { label: "공지사항", icon: "notice" },
   { label: "프로그램", icon: "clock" },
   { label: "오시는 길", icon: "pin" },
-  { label: "순위 투표", icon: "vote" },
+  { label: "팀 투표", icon: "vote" },
   { label: "룰렛 이벤트", icon: "gift" },
   { label: "행사 참여", icon: "spark" },
 ];

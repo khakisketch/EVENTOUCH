@@ -4,6 +4,7 @@
 // call back for every write; the command, its confirmation copy and its gates
 // are the ones of the programs, draws, rewards and display.set screens.
 
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
@@ -19,7 +20,7 @@ import {
 } from "./live-schedule";
 import type { LiveDrawProgram, LiveModel, LiveModule, LiveReveal, LiveReward } from "./live-model";
 import { FollowScreenNote } from "../programs/follow-screens";
-import { useAdvanceKeys } from "../programs/use-advance-keys";
+import { useAdvanceKeys } from "../live-board/use-advance-keys";
 import styles from "./live.module.css";
 
 // `pin` is what a quiz confirmation was opened against (see quizPin in live-schedule.ts).
@@ -179,7 +180,7 @@ function RevealBlock({ program, reveal, locked, onReveal }: { program: LiveDrawP
   const last = reveal.revealed >= total - 1;
   return (
     <div className={styles.revealBlock} data-live-reveal={program.id} role="group" aria-label={`${program.name} 칸 공개`}>
-      <p className={styles.revealHint}>{reveal.by === "name" ? "이름" : "번호"}을 한 칸씩 공개합니다. 아래는 운영자에게만 보입니다.</p>
+      <p className={styles.revealHint}>{reveal.by === "name" ? "이름을" : "번호를"} 한 칸씩 공개합니다. 아래는 운영자에게만 보입니다.</p>
       <ol className={styles.revealCells}>
         {reveal.values.map((value, index) => (
           <li key={index} className={styles.revealCell} data-open={open.has(index) ? "true" : undefined}>
@@ -262,8 +263,8 @@ export function LiveStagePane(props: {
     const module = model.modules.find((item) => "moduleId" in next && item.id === next.moduleId);
     const same = module?.type === "quiz" && quizScreenMode(module, model.display, screenOn, props.canDisplay) === "same";
     if (next.kind === "status") return next.to === "OPEN"
-      ? `“${module?.title}”을(를) 열까요? 참가자가 바로 참여할 수 있습니다.${same ? " 행사장 화면에 문제 장면이 다시 나옵니다." : ""}`
-      : `“${module?.title}”을(를) 마감할까요? 마감하면 참가자가 더 이상 참여할 수 없습니다.${same && module?.status === "OPEN" ? " 행사장 화면은 자동 순환으로 돌아가고, 정답은 아직 공개되지 않습니다." : ""}`;
+      ? `“${module?.title}”${eulParticle(module?.title)} 열까요? 참가자가 바로 참여할 수 있습니다.${same ? " 행사장 화면에 문제 장면이 다시 나옵니다." : ""}`
+      : `“${module?.title}”${eulParticle(module?.title)} 마감할까요? 마감하면 참가자가 더 이상 참여할 수 없습니다.${same && module?.status === "OPEN" ? " 행사장 화면은 자동 순환으로 돌아가고, 정답은 아직 공개되지 않습니다." : ""}`;
     if (next.kind === "reveal") return `“${module?.title}” 퀴즈 정답을 공개할까요? 공개하면 콘텐츠가 종료됩니다.${module?.status === "OPEN" ? " 응답 접수도 함께 마감됩니다." : ""}`;
     if (next.kind === "draw-run") return `“${module?.title}” 추첨을 ${next.count}명으로 실행할까요? 이미 당첨된 참가자는 제외됩니다.`;
     if (next.kind === "draw-publish") {
@@ -300,7 +301,7 @@ export function LiveStagePane(props: {
         <input type="checkbox" checked={next.showOnScreen} disabled={props.busy}
           onChange={(event) => props.onConfirm({ ...next, showOnScreen: event.target.checked })} />
         <span>{mode === "replace"
-          ? `행사장 화면에도 정답 표시 · ${quizRotates(model.display, model.displayOptions) ? "지금 도는 자동 순환 대신 나갑니다" : `지금 나가는 “${currentDisplayLabel(model.display, model.displayOptions)}”을(를) 바꿉니다`}`
+          ? `행사장 화면에도 정답 표시 · ${quizRotates(model.display, model.displayOptions) ? "지금 도는 자동 순환 대신 나갑니다" : `지금 나가는 “${currentDisplayLabel(model.display, model.displayOptions)}”${eulParticle(currentDisplayLabel(model.display, model.displayOptions))} 바꿉니다`}`
           : "행사장 화면에도 정답 표시 · 자동 순환 대신 나갑니다"}</span>
       </label>
     );
@@ -323,15 +324,11 @@ export function LiveStagePane(props: {
     const current = pinned && module ? quizPin(module, model.display, screenOn, props.canDisplay) : null;
     const guard = pinned && current ? quizGuard(pinned, current, props.reread) : "ok";
     const note = guard === "ok" ? null : <p className={styles.guardNote} role="status">{GUARD_NOTE[guard]}</p>;
+    const detail = guard !== "changed" && next.kind === "reveal" && module ? revealDetail(next, module) : null;
     return (
       <ConsoleConfirm
         summary={summary(next)}
-        detail={(
-          <>
-            {note}
-            {guard !== "changed" && next.kind === "reveal" && module ? revealDetail(next, module) : null}
-          </>
-        )}
+        detail={note || detail ? <>{note}{detail}</> : undefined}
         confirmLabel={guard === "changed" ? "바뀐 내용으로 다시 확인" : guard === "failed" ? "다시 시도" : confirmLabel(next)}
         busy={props.busy || guard === "reading"}
         onConfirm={() => {
@@ -556,8 +553,8 @@ export function LiveScreenBlock(props: {
               />
             ) : (
               <div className={styles.tvOff}>
-                <strong>행사장 화면 기능이 꺼져 있습니다</strong>
-                <span>행사 설정의 기능에서 켜면 이곳에 송출 화면이 보입니다.</span>
+                <strong>아직 화면에 띄운 것이 없습니다</strong>
+                <span>「이벤트 진행」에서 무언가를 띄우면 이곳에 그 화면이 보입니다.</span>
               </div>
             )}
           </DeviceFrame>
@@ -711,7 +708,7 @@ export function LiveSidePane({ model, eventId, selected, cues, canRewards, locke
                     {canRewards && pendingRewardId === reward.id ? (
                       <div className={styles.rewardConfirm}>
                         <ConsoleConfirm
-                          summary={`${reward.who}님께 ${reward.name}을(를) 지급할까요? 처리한 뒤에는 취소할 수 없습니다.`}
+                          summary={`${reward.who}님께 ${reward.name}${eulParticle(reward.name)} 지급할까요? 처리한 뒤에는 취소할 수 없습니다.`}
                           confirmLabel="지급 처리하기"
                           cancelLabel="돌아가기"
                           busy={locked}

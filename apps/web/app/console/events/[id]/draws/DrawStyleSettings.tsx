@@ -103,7 +103,7 @@ export default function DrawStyleSettings({
   }
 
   return (
-    <details className={styles.setupDetails} id="draws-style-setup">
+    <details className={styles.setupDetails} id="draws-style-setup" open>
       <summary className={styles.setupSummary} data-disclosure-indicator="">럭키드로우 화면 꾸미기 · 글자색 · 배경</summary>
       <ValidatedForm className={styles.configForm} onSubmit={save}>
         <div className={styles.configGrid}>

@@ -21,14 +21,19 @@ export type Block =
 
 const FILE_ID = /^[A-Za-z0-9_-]{1,160}$/;
 // Escape · image · link · bold · italic, earliest match wins. A URL may hold
-// one level of parentheses, so a stray ")" never leaks into the text.
+// one level of parentheses, so a stray ")" never leaks into the text. Link words
+// may hold escaped brackets: the editor writes a notice's [이름] as \[이름\].
 const INLINE =
-  /\\([\\*_[\]()!#+\-.>~|`{}])|!\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*(?=\S)([\s\S]+?)(?<=\S)\*\*|\*(?=\S)([^*\n]+?)(?<=\S)\*/g;
+  /\\([\\*_[\]()!#+\-.>~|`{}])|!\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\[((?:\\.|[^\]\\\n])+)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*(?=\S)([\s\S]+?)(?<=\S)\*\*|\*(?=\S)([^*\n]+?)(?<=\S)\*/g;
 
 export function safeHref(value: string): string | null {
   const href = value.trim();
   return /^(https?:\/\/|mailto:|tel:)[^\s<>"']+$/i.test(href) ? href : null;
 }
+
+// The editor stores &, < and > as entities (@tiptap/markdown encodeHtmlEntities). They are read back as the letters that were typed.
+const LETTERS: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">" };
+const typed = (value: string): string => value.replace(/&(?:amp|lt|gt);/g, (entity) => LETTERS[entity]);
 
 function parseInline(source: string): Inline[] {
   const out: Inline[] = [];
@@ -41,7 +46,7 @@ function parseInline(source: string): Inline[] {
   let cursor = 0;
   for (const match of source.matchAll(INLINE)) {
     const index = match.index ?? 0;
-    text(source.slice(cursor, index));
+    text(typed(source.slice(cursor, index)));
     cursor = index + match[0].length;
     const [, escaped, imageAlt, imageSrc, linkText, linkHref, bold, italic] = match;
     if (escaped !== undefined) text(escaped);
@@ -56,7 +61,7 @@ function parseInline(source: string): Inline[] {
     } else if (bold !== undefined) out.push({ t: "bold", c: parseInline(bold) });
     else if (italic !== undefined) out.push({ t: "italic", c: parseInline(italic) });
   }
-  text(source.slice(cursor));
+  text(typed(source.slice(cursor)));
   return out;
 }
 
@@ -122,10 +127,6 @@ export function richPlainText(source: string): string {
   }).filter(Boolean).join("\n\n");
 }
 
-export function richSummary(source: string): string {
-  return richPlainText(source).replace(/\s+/g, " ").trim();
-}
-
 export function richImageIds(source: string): string[] {
   const ids: string[] = [];
   const walk = (nodes: Inline[]) => nodes.forEach((node) => {
@@ -137,4 +138,22 @@ export function richImageIds(source: string): string[] {
     else block.items.forEach(walk);
   }
   return ids;
+}
+
+const PICTURE = /(?<!\\)!\[([^\]\n]*)\]\(file:([A-Za-z0-9_-]{1,160})\)/g;
+
+/**
+ * The picture that leads a block, edge to edge above its words, and the words without it (owner 2026-12-30). A lone picture always leads.
+ * Of several, only one the text opens with: the others were placed between the words they belong to, and stay there.
+ */
+export function leadPicture(source: string): { picture: { fileId: string; alt: string } | null; rest: string } {
+  const pictures = [...source.matchAll(PICTURE)];
+  const first = pictures[0];
+  if (!first || (pictures.length > 1 && source.slice(0, first.index).trim())) return { picture: null, rest: source };
+  const from = source.lastIndexOf("\n", first.index) + 1;
+  const end = source.indexOf("\n", first.index);
+  const line = source.slice(from, end < 0 ? undefined : end).replace(first[0], "");
+  // A list mark that only carried the picture goes with it.
+  const kept = /^\s*(?:[-*+]|\d+[.)])?\s*$/.test(line) ? "" : line;
+  return { picture: { fileId: first[2], alt: first[1] }, rest: `${source.slice(0, from)}${kept}${end < 0 ? "" : source.slice(end)}`.trim() };
 }

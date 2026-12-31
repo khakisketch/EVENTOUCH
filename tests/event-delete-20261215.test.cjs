@@ -30,10 +30,13 @@ test('every event-owned table cascades with the event', () => {
   }
 });
 
-test('the settings page shows the delete zone to the organization admin only, behind the typed name', () => {
+test('행사 지우기는 기관 관리자에게만 보이고, 행사 이름을 그대로 적어야 눌린다', () => {
   const settings = read('apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx');
-  const zone = read('apps/web/app/console/events/[id]/settings/EventDeleteZone.tsx');
-  assert.match(settings, /state\.role === "AGENCY" \? <EventDeleteZone eventId=\{eventId\} eventName=\{state\.basics\.name\} \/> : null/u);
-  assert.match(zone, /disabled=\{!matches \|\| busy\}/u);
-  assert.match(zone, /tone="danger"/u);
+  const steps = read('apps/web/app/console/events/[id]/settings/BasicsSteps.tsx');
+  assert.match(settings, /agency=\{model\.role === "AGENCY"\}/u);
+  assert.match(steps, /link=\{agency \? \{ label: "행사 지우기", /u);
+  const ask = steps.slice(steps.indexOf('if (at.at === "delete")'));
+  assert.match(ask, /danger: true/u);
+  assert.match(ask, /const match = at\.typed\.trim\(\) !== "" && at\.typed\.trim\(\) === now\.name\.trim\(\);/u);
+  assert.match(ask, /disabled: !match/u, 'the button waits for the typed name');
 });

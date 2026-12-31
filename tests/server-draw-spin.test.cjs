@@ -138,7 +138,7 @@ test('draw.spin.start preconditions: on-board draw scene, not masked, running pr
   const offBoard = await world.run('manager', event, 'draw.spin.start', { programId });
   assert.equal(offBoard.status, 409);
   assert.equal(offBoard.json.code, 'DRAW_NOT_ON_BOARD');
-  assert.match(offBoard.json.error, /먼저 전광판에 띄우세요/u);
+  assert.match(offBoard.json.error, /먼저 화면에 띄우세요/u);
   // The board shows the other program's ready scene.
   assert.equal((await ready(world, event, moduleId, otherProgramId)).status, 200);
   assert.equal((await world.run('manager', event, 'draw.spin.start', { programId })).json.code, 'DRAW_NOT_ON_BOARD');

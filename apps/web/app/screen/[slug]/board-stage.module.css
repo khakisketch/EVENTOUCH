@@ -10,15 +10,28 @@
    shared --text-* steps stop at 34px, so they have no token equivalent. Only
    the dark-surface tints that no token names are collected below. */
 .dark {
+  /* 시안 15: 기본 바탕은 코발트(흰 글자 대비 약 9:1). 「라이브 화면 꾸미기」의 배경·글자·강조색은 인라인으로 이 기본값을 덮는다. */
+  --stage: var(--cobalt);
+  /* 막대·알약·줄을 바탕에서 띄우는 색. */
+  --board-lift: var(--paper);
+  --stage-2: color-mix(in srgb, var(--board-lift) 24%, transparent);
+  --stage-line: color-mix(in srgb, var(--board-lift) 40%, transparent);
+  --side-muted: color-mix(in srgb, var(--paper) 90%, transparent);
+  /* 코발트 위에서 주황이 3:1 이상이 되도록 흰색을 섞은 강조색. */
+  --brand: var(--brand-on-cobalt);
   --board-ink: var(--paper);
   /* Body text on the stage: just under pure white, easier on a bright projector. */
   --board-body: color-mix(in srgb, var(--paper) 91%, transparent);
   /* Pills, bars and quote bands lifted off the ink (4-12% paper). */
-  --board-wash: color-mix(in srgb, var(--paper) 12%, transparent);
-  --board-wash-soft: color-mix(in srgb, var(--paper) 6%, transparent);
-  --board-wash-faint: color-mix(in srgb, var(--paper) 5%, transparent);
-  --board-bar: color-mix(in srgb, var(--paper) 86%, transparent);
+  --board-wash: color-mix(in srgb, var(--board-lift) 12%, transparent);
+  --board-wash-soft: color-mix(in srgb, var(--board-lift) 6%, transparent);
+  --board-wash-faint: color-mix(in srgb, var(--board-lift) 5%, transparent);
+  --board-bar: color-mix(in srgb, var(--board-lift) 86%, transparent);
 }
+
+/* 밝은 바탕을 골랐으면(lib/live-style.ts lightGround) 막대·알약·줄도 짙은 글자색으로 띄우고, 흰 QR 칸에는 테두리를 둔다. */
+.dark[data-ground="light"] { --board-lift: var(--board-ink); }
+.dark[data-ground="light"] .joinCard { box-shadow: 0 0 0 1px var(--stage-line); }
 
 .dark:global(.display-board) {
   position: fixed;
@@ -166,7 +179,23 @@
 .dark :global(.display-question) { padding: clamp(10px, 1.2vw, 24px) clamp(16px, 2.4vw, 48px); border: 1px solid color-mix(in srgb, var(--brand) 55%, transparent); border-radius: clamp(12px, 1.4vw, 28px); background: var(--board-wash-faint); }
 .dark :global(.display-question) h3 { margin: 0; color: var(--board-ink); font-size: clamp(22px, 3.2vw, 62px); line-height: 1.3; }
 .dark :global(.display-question) p { margin-top: 6px; color: var(--side-muted); font-size: clamp(18px, 2.4vw, 48px); }
-.dark :global(.display-photo-grid) figcaption { color: var(--side-muted); }
+
+/* 참가자 사진: 최근 여섯 장까지가 제목 아래 남은 자리를 똑같이 나눠 갖는다. 사진은 자르지 않고 전부 보이고(세로 사진의 사람 얼굴이
+   잘리지 않게), 남는 양옆은 같은 사진을 흐리게 깔아 채운다. 설명은 사진 아래쪽에 겹쳐 적는다. */
+.dark :global(.display-content)[data-photos="true"] { justify-content: flex-start; min-height: 0; padding-top: clamp(10px, 1.2vw, 24px); }
+.dark :global(.display-content)[data-photos="true"] > :global(.display-frame) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.dark :global(.display-content)[data-photos="true"] h2 { flex: none; font-size: clamp(28px, 3.8vw, 74px); }
+.photos { display: grid; flex: 1; min-height: 0; grid-template-columns: repeat(var(--photo-cols, 3), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: clamp(8px, 0.9vw, 18px); }
+.photos figure { position: relative; min-height: 0; margin: 0; overflow: hidden; border-radius: clamp(10px, 1vw, 20px); background: var(--board-wash); }
+.photos img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.photos .photoBack { object-fit: cover; filter: blur(24px) brightness(0.6); transform: scale(1.15); }
+.photos figcaption {
+  position: absolute; inset: auto 0 0; padding: 1.6em 0.9em 0.7em;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--ink) 78%, transparent) 55%);
+  color: var(--paper); font-size: clamp(14px, 1.35vw, 26px); font-weight: var(--fw-strong); line-height: 1.35;
+}
+.photos figcaption span { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; word-break: keep-all; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+@media (max-aspect-ratio: 1/1) { .photos { grid-template-columns: repeat(min(var(--photo-cols, 3), 2), minmax(0, 1fr)); } }
 
 /* Idle */
 .dark:global(.display-idle) { justify-content: center; }
@@ -415,7 +444,7 @@
 .dark :global(.display-content)[data-poll="l"] > :global(.display-frame) h2 { font-size: clamp(18px, min(2.6vw, 4.4vh), 60px); -webkit-line-clamp: 4; }
 .dark :global(.display-content)[data-poll] :global(.display-poll) {
   flex: 1;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: clamp(6px, min(1.2vw, 1.8vh), 22px);
   min-height: 0;
 }
@@ -596,14 +625,11 @@
 /* Keep polling behind a blank stage; restoring renders the latest public scene. */
 .maskedStage { position: fixed; inset: 0; z-index: 40; background: black; }
 
-/* Live quiz scenes: the operator's colors arrive as variables only. */
+/* Live quiz scenes: the ground and the words are the whole board's (lib/live-style.ts). */
 .quizScene {
   display: grid;
   gap: var(--s3);
-  padding: var(--s4);
-  border-radius: var(--radius-card);
-  background: var(--quiz-bg, transparent);
-  color: var(--quiz-text, inherit);
+  padding-block: var(--s4);
   word-break: keep-all;
 }
 .quizSceneLogo {
@@ -652,6 +678,13 @@
 
 .dark[data-cell-shape="round"] :global(.display-question) { border-radius: clamp(24px, 2.4vw, 48px); }
 .dark[data-cell-shape="round"] .quizScene { border-radius: clamp(24px, 2.4vw, 48px); }
+/* 투표 막대 줄: 표 수 옆 굵은 %, 아래 총 표 수·1인 1표 (시안 15). */
+.dark :global(.poll-row) strong { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 0.5em; }
+.dark :global(.poll-votes) { font-size: 0.62em; font-weight: var(--fw-strong); opacity: 0.9; }
+.dark :global(.poll-pct) { font-size: 1.05em; font-weight: var(--fw-heavy); }
+.dark :global(.poll-total) { margin: 0; font-size: clamp(16px, 1.6vw, 32px); font-weight: var(--fw-strong); color: var(--side-muted); word-break: keep-all; }
+.joinCard small.joinHint { color: var(--ink); font-size: clamp(11px, 1.05vw, 22px); }
+
 
 /* 세로 화면(2026-12-17, 독립 스크린 /display): 폭이 짧은 변이라 vw 기준 글자가 위쪽 1/4에 몰리고 QR 카드가 오른쪽 가운데에 떠 있었다.
    세로에서만, 그리고 독립 스크린(data-surface="display")에서만(가로 전광판과 /screen 보드, 760px 이하 휴대폰은 그대로): 참여형 장면은 한 열로 쌓고 QR 카드를 질문 아래 가운데에 크게 두며,
@@ -683,3 +716,4 @@
   .dark[data-surface="display"] :global(.display-content)[data-notice] > :global(.display-frame) h2 { font-size: clamp(34px, min(8vw, 6vh), 132px); }
   .dark[data-surface="display"] :global(.display-frame) .noticeBody p { font-size: min(clamp(26px, 5.4vw, 92px), 5vh, calc(100cqh / (var(--notice-lines, 6) * 1.6))); }
 }
+

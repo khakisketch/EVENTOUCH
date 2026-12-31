@@ -13,9 +13,11 @@ const ROOT = path.join(__dirname, '..');
 const list = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/participants/ParticipantList.tsx'), 'utf8');
 
 test('roster presets reuse the select setters and stay discoverable', () => {
-  assert.match(list, /ariaLabel="빠른 상태 보기"/u, 'presets are a labelled group (CountTabs renders aria-pressed buttons)');
+  assert.match(list, /ariaLabel="명단 보기"/u, 'presets are a labelled group (CountTabs renders aria-pressed buttons)');
   // Reopened 2026-11-24: an extra 출입 filter on top of a status keeps that status tab lit (the old find alone lit nothing).
-  assert.match(list, /value=\{ticketFilter \? null : \(rosterPresets\.find\(\(preset\) => statusFilter === preset\.status && attendanceFilter === preset\.attendance\)[\s\S]{0,160}\?\? rosterPresets\.find\(\(preset\) => statusFilter === preset\.status && preset\.attendance === ""\)\)\?\.key \?\? null\}/u, 'active tracking includes both original filters; a ticket filter presses no tab, never 전체');
+  assert.match(list, /const chosenPreset = ticketFilter \? undefined : rosterPresets\.find\(\(preset\) => statusFilter === preset\.status && attendanceFilter === preset\.attendance\)/u);
+  assert.match(list, /\?\? rosterPresets\.find\(\(preset\) => statusFilter === preset\.status && preset\.attendance === ""\);/u);
+  assert.match(list, /value=\{chosenPreset\?\.key \?\? null\}/u);
   assert.match(list, /function applyRosterPreset\(preset: RosterPreset\) \{\s*setStatusFilter\(preset\.status\);\s*setAttendanceFilter\(preset\.attendance\);\s*setTicketFilter\(""\);\s*\}/u, 'presets write through the same setters and clear the ticket-only filter');
   for (const [key, status, attendance] of [['pending', 'PENDING', ''], ['approved', 'APPROVED', ''], ['not-entered', 'APPROVED', 'NOT_ENTERED'], ['all', '', '']]) {
     assert.match(list, new RegExp(`key: "${key}", label: "[^"]+", status: "${status}", attendance: "${attendance}"`, 'u'), `${key} preset keeps its filter pair`);
@@ -26,67 +28,49 @@ test('roster presets reuse the select setters and stay discoverable', () => {
   assert.match(list, /presetBase\.filter\(\(person\) => person\.status === "PENDING"\)/u, 'pending count is scope-based');
 });
 
-// Approved roster design (2026-11-13). See DESIGN.md "참가자 명단 확정 구성"; change only with a new user decision.
-test('approved roster design stays locked', () => {
-  const list = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/participants/ParticipantList.tsx'), 'utf8');
-  const css = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/participants/participants.module.css'), 'utf8');
-  // One flat ledger: no card box around controls or list.
-  assert.match(css, /\.workbenchControls \{[^}]*background: transparent/su, 'controls are not a card');
-  assert.match(css, /\.rosterSection \{[^}]*border: 0;[^}]*box-shadow: none/su, 'list is not a card');
-  // Reopened 2026-11-20 (owner: 카드 띠도 개수 탭으로): the funnel cards are one row of count
-  // tabs that are still the filter. Amber badge only for 승인 대기, never orange.
-  assert.match(list, /<CountTabs\s+className=\{styles\.quickPresets\}/u, 'view filters are one row of count tabs');
-  assert.doesNotMatch(css, /\.funnel/u, 'the funnel cards are gone');
-  assert.match(list, /srLabel: `\$\{preset\.label\} · \$\{preset\.count\}명\$\{preset\.key === "all" \? " \(취소 포함\)" : ""\}`/u, 'the tab keeps its full accessible name');
-  // Reopened 2026-12-01 (owner: 불필요한 줄 제거): a zero count is not drawn (the name still says it); 전체 always shows its number.
-  assert.match(list, /count: preset\.key === "all" \|\| preset\.count > 0 \? preset\.count : undefined/u, 'zero badges are hidden, tabs stay');
-  // One page needs no pager: the bar and its skip link render only with more than one page.
-  assert.match(list, /\{totalPages > 1 \? \(\s*<nav aria-label="참가자 목록 페이지"/u, 'no pager on a single page');
+// 참가자 명단(시안 04). 구성은 DESIGN.md의 참가자 명단 절이 정본이고, 소유자가 정한 것만 바꾼다.
+const parts = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/participants/roster-parts.tsx'), 'utf8');
+const css = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/participants/participants.module.css'), 'utf8');
+
+test('the roster stays one flat list: tabs filter it, a row opens the details, and the pager appears only when needed', () => {
+  assert.match(list, /<CountTabs\s+ariaLabel="명단 보기"/u, 'view filters are one row of count tabs');
+  assert.match(list, /srLabel: `\$\{preset\.label\} \$\{many\(preset\.count, "명"\)\}`/u, 'the tab keeps its full accessible name');
+  assert.match(list, /count: preset\.key === "all" \|\| preset\.count > 0 \? preset\.count : undefined/u, 'a zero is not drawn (the name still says it)');
+  assert.doesNotMatch(css, /\.funnel/u, 'no strip of cards');
+  assert.match(list, /\{totalPages > 1 \? <RosterPager /u, 'no pager on a single page');
   assert.match(list, /\{totalPages > 1 \? <a className="skip-link" href="#roster-next-page"/u, 'no skip link to a pager that is not there');
-  assert.match(list, /tone: preset\.key === "pending" \? "wait" : "default"/u, 'waiting approvals are flagged amber');
-  // Search, filter and tools carry icons; rows are name over 소속 with no initial avatar; the bulk bar actions carry icons.
-  assert.match(list, /<span className=\{styles\.searchGlyph\} aria-hidden="true"><SearchIcon \/><\/span>/u, 'search has a magnifier');
-  assert.match(list, /<FilterIcon \/>\s*<span>필터/u, 'filter control has a filter icon');
-  // Reopened 2026-12-01 (owner: the initial avatar carries no information): roster rows drop it and tighten to ~48px;
-  // the details sheet keeps its large ConsoleAvatar.
-  assert.doesNotMatch(list, /<ConsoleAvatar name=\{person\.name\}/u, 'roster rows no longer carry an initial avatar');
-  assert.match(list, /className=\{styles\.sheetAvatar\} name=\{selectedPerson\.name\}/u, 'the details sheet keeps its avatar');
-  assert.match(css, /\.rosterTable tbody td \{ height: 48px; padding-block: 2px; \}/u, 'roster rows are about 48px');
-  assert.match(list, /icon=\{<UsersIcon \/>\}/u);
-  assert.match(list, /<MessageIcon \/> 메시지 작성/u);
-  assert.match(list, /data-bulk="danger"/u, 'bulk cancel is marked destructive');
-  // Whole row opens the detail dialog; a chevron replaces the 상세 text.
-  assert.ok(list.includes('onClick={(event) => openDetailsFromRow(event, person.id)}'), 'row click opens details');
-  assert.match(list, /<ChevronRightIcon \/>/u);
-  assert.match(css, /\.rosterRow \{ cursor: pointer; \}/u);
-  // Reopened 2026-11-20 (owner: the docked column squeezed the table): details are an
-  // overlay sheet over the full-width table, never a grid column. It steps through the
-  // filtered, sorted roster with 이전/다음 and Up/Down, and keeps one primary approval.
-  // V3.3 (2026-12-02): the dialog's own heading is 「참가자 상세」; the person's name stays in the accessible name (visually hidden).
-  assert.match(list, /<ConsoleDialog presentation="drawer" title=\{<>참가자 상세<span className="sr-only"> · \{selectedPerson\.name\}<\/span><\/>\} titleId=\{`participant-details-\$\{selectedPerson\.id\}`\}/u, 'details use the modal drawer');
-  assert.doesNotMatch(list, /presentation="inspector"/u, 'no docked inspector');
-  assert.doesNotMatch(css, /rosterWorkbench:has\(/u, 'the table never reflows when details open');
+  assert.match(parts, /id="roster-previous-page" variant="secondary" disabled=\{page <= 1\}/u);
+  assert.match(parts, /id="roster-next-page" variant="secondary" disabled=\{page >= pages\}/u);
+  assert.match(list, /<FindField id="roster-search" label="이름·소속·연락처로 찾기"/u, 'the search field says what it finds');
+  assert.match(list, /icon=\{<FilterIcon \/>\} onClick=\{\(\) => setFiltersOpen\(true\)\}/u);
+  assert.doesNotMatch(list, /<ConsoleAvatar name=\{person\.name\}/u, 'roster rows carry no initial avatar');
+  assert.ok(list.includes('onClick={(event) => openDetailsFromRow(event, person.id)}'), 'the whole row opens the details');
+  assert.match(css, /\.table tbody tr \{[^}]*cursor: pointer;/su);
+  assert.match(css, /\.table td \{\s*block-size: 57px;/u);
+});
+
+test('details are a centred window that steps through the filtered list, with one main action', () => {
+  assert.match(list, /<ConsoleDialog title=\{<>참가자 상세<span className="sr-only"> · \{selectedPerson\.name\}<\/span><\/>\} titleId=\{`participant-details-\$\{selectedPerson\.id\}`\}/u);
+  assert.doesNotMatch(list, /presentation="(inspector|drawer|popup)"/u, 'no docked panel');
   assert.match(list, /aria-label="이전 참가자"/u);
   assert.match(list, /aria-label="다음 참가자"/u);
   assert.match(list, /event\.key !== "ArrowUp" && event\.key !== "ArrowDown"/u, 'arrow keys step through people');
-  assert.match(list, /variant="primary" className=\{styles\.sheetPrimary\}/u, 'the sheet carries the one approve action');
-  assert.match(css, /prefers-reduced-motion: reduce\) \{ :global\(\.dialog\)\[role="dialog"\]\[data-framed\]:has\(> \.rosterSheet\) \{ animation: none/u, 'the slide respects reduced motion');
-  // Mobile rows are two lines: no phone line.
-  assert.doesNotMatch(list, /styles\.mobileContact/u, 'phone stays in the detail dialog');
-  // Utilities and pagination are ghost; the scope action sits in the selection bar.
-  assert.match(list, /<ProductButton type="button" variant="ghost" onClick=\{\(\) => setImportOpen\(true\)\}/u);
-  assert.match(list, /id="roster-previous-page"\s*variant="ghost"/u);
-  assert.match(list, /id="roster-next-page"\s*variant="ghost"/u);
-  assert.match(list, /variant="ghost" className=\{styles\.selectionScopeAction\}/u);
+  assert.match(list, /variant="primary" className=\{styles\.sheetPrimary\}/u, 'the window carries the one approve action');
+  assert.doesNotMatch(list, /styles\.mobileContact/u, 'the phone number stays in the details on a phone');
 });
 
-test('reopened 2026-11-29: phone rows tell same-name people apart, the pager reads as disabled, the tab row hints at more', () => {
-  const css = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/participants/participants.module.css'), 'utf8');
+test('chosen people: one bar names the count, keeps the main action outside and the rest in the menu on a phone', () => {
+  assert.match(parts, /role="group" aria-label="고른 참가자에게 할 일"/u);
+  assert.match(parts, /role="status" id="roster-selection-count"/u, 'the count is announced');
+  assert.match(parts, /const shown = phone \? actions\.filter\(\(action\) => action\.main\) : actions;/u);
+  assert.match(parts, /aria-label="선택 해제"/u);
+  assert.match(list, /label: "그룹 바꾸기", icon: <UsersIcon \/>/u);
+  assert.match(list, /label: "메시지 보내기", icon: <MessageIcon \/>/u);
+  assert.match(css, /\.selection \{\s*position: sticky;/u, 'the bar floats, so the list does not jump');
+});
+
+test('phone rows tell people with the same name apart', () => {
   assert.match(list, /digits\.length >= 4 \? `뒷자리 \$\{digits\.slice\(-4\)\}` : ""/);
-  assert.match(list, /\[identityOrg\(person\), phoneTailUnlessShown\(person\), presenceLabel\(person\)\]\.filter\(Boolean\)\.join\(" · "\)/);
-  assert.match(list, /검색창으로 올라가기/);
+  assert.match(list, /\{identityOrg\(person\)\}\{\[phoneTailUnlessShown\(person\), presenceLabel\(person\)\]\.filter\(Boolean\)\.map\(/);
   assert.doesNotMatch(list, /검색으로 이동/);
-  assert.match(css, /\.paginationBar :global\(\.astryx-button\)\[aria-disabled="true"\]\s*\{[^}]*opacity:\s*0\.4/);
-  assert.match(css, /\.quickPresets > \[role="group"\]\s*\{[^}]*no-repeat local[^}]*no-repeat scroll/s);
-  assert.doesNotMatch(css.slice(css.indexOf('.quickPresets > [role="group"]'), css.indexOf('.quickPresets > [role="group"]') + 700), /#[0-9a-fA-F]{3,8}\b|rgba?\(/, 'tokens only');
 });

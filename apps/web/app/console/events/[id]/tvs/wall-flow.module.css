@@ -1,0 +1,16 @@
+/* 「무엇을 띄울까요?」: 이벤트·공지사항·그 밖에를 작은 제목으로 나눈다. 줄 사이는 창 본문과 같다. */
+.group {
+  display: grid;
+  gap: var(--s2);
+}
+
+.group + .group {
+  margin-block-start: var(--s4);
+}
+
+.group h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+}

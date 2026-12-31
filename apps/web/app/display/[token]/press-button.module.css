@@ -1,0 +1,37 @@
+/* 진행자용 작은 버튼(PressButton.tsx). 전체화면 버튼(fullscreen-toggle.module.css)과 같은 모양이고 아래 가운데에 있다. */
+.press {
+  position: fixed;
+  z-index: 30;
+  bottom: var(--s5);
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  min-block-size: 48px;
+  padding: 0 var(--s3) 0 var(--s4);
+  border: 1px solid color-mix(in srgb, var(--paper) 24%, transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ink) 82%, transparent);
+  color: var(--paper);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+  transform: translateX(-50%);
+  transition: opacity 200ms ease;
+}
+.press:hover:not(:disabled) { background: var(--ink); }
+.press:disabled { cursor: default; opacity: 0.6; }
+.press:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
+.press[data-hidden="true"] { opacity: 0; pointer-events: none; }
+.press kbd {
+  padding: var(--s1) var(--s2);
+  border: 1px solid color-mix(in srgb, var(--paper) 40%, transparent);
+  border-radius: var(--r-pill);
+  font: inherit;
+  font-weight: var(--fw-regular);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press { transition: none; }
+}

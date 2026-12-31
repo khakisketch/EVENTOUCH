@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import ConsoleSection from "../console-ui/ConsoleSection";
 import consoleUiStyles from "../console-ui/console-ui.module.css";
 import teamStyles from "./team.module.css";
-import { getActivityLabel, isKnownActivityType } from "./activity-labels";
+import { commandName } from "../../../lib/command-names";
+import MessagingConnection from "./MessagingConnection";
 import { consoleFetch } from "../../../lib/console-api";
 
 // Operations visibility for the team screen: integration status, recent
@@ -73,13 +74,13 @@ function verificationLabel(mode: string): string {
 }
 
 // Raw command keys are operator-hostile on their own: every known audit
-// type resolves through the single shared activity-labels map (the full
+// type resolves through the single shared map (lib/command-names, the full
 // server command universe, read-only), so a new server command can only
 // change one place. Unknown keys keep the raw key at the data level so no
 // activity ever goes blank; rows render "기록된 작업" with the raw key
 // inside an on-demand details block instead.
 function activityActionLabel(type: string): string {
-  const mapped = getActivityLabel(type);
+  const mapped = commandName(type);
   if (mapped !== null) return mapped;
   if (type.startsWith("participant.")) return "참가자 변경";
   return type;
@@ -103,6 +104,7 @@ export default function OperationsPanels() {
   const [outbox, setOutbox] = useState<OrgOutbox | null>(null);
   const [audit, setAudit] = useState<AuditEntry[] | null>(null);
   const [visibleActivityCount, setVisibleActivityCount] = useState(ACTIVITY_INITIAL_ROWS);
+  const [reload, setReload] = useState(0);
   const activityListRef = useRef<HTMLUListElement | null>(null);
   // First newly revealed row to focus after 더 보기: rows render before the
   // button, so without this the focused button disappears (final page) or
@@ -268,7 +270,8 @@ export default function OperationsPanels() {
                 eventId,
                 eventName: eventNames.get(eventId) ?? eventId,
                 type: text(entry.type),
-                actor: names.get(text(entry.actor)) ?? "확인 필요",
+                // TV 앞에서 누른 것은 사람이 아니라 그 TV의 이름으로 남는다(screen.press).
+                actor: names.get(text(entry.actor)) ?? (text(entry.screenName) || "확인 필요"),
                 detail: [...reconciliationDetails, text(entry.detail)].filter(Boolean).join(" · "),
                 at: text(entry.at),
               });
@@ -289,7 +292,7 @@ export default function OperationsPanels() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reload]);
 
   // Keyboard reveal: rows insert before the focused 더 보기, so after each
   // reveal move focus to the first newly revealed row. Runs on the final
@@ -335,7 +338,9 @@ export default function OperationsPanels() {
             </div>
           </dl>
         )}
-        <p className="landing-note">자격증명·발신번호·승인 템플릿은 서비스 관리자가 서버에 설정하며 이 화면에서는 입력하지 않습니다.</p>
+        {directory?.role === "AGENCY" && !directory.orgIsolated
+          ? <MessagingConnection onChanged={() => setReload((value) => value + 1)} />
+          : directory ? <p className="landing-note">문자·알림톡 연결은 서비스 운영 조직의 소유자가 이 화면에서 바꿉니다.</p> : null}
       </ConsoleSection>
       <ConsoleSection headingId="operations-activity" title="최근 활동" surface="plain" width="full">
         {!audit ? (
@@ -352,8 +357,8 @@ export default function OperationsPanels() {
               // disclosure away whenever the key is unmapped — including
               // unmapped participant.* keys — so evidence is never lost to
               // a grouped reading.
-              const known = isKnownActivityType(entry.type);
-              const unmapped = getActivityLabel(entry.type) === null;
+              const unmapped = commandName(entry.type) === null;
+              const known = !unmapped || entry.type.startsWith("participant.");
               return (
               <li className={consoleUiStyles.recordRow} key={entry.id || `${entry.eventId}-${index}`} tabIndex={-1} data-activity-row={index}>
                 <div className={consoleUiStyles.recordMain}>

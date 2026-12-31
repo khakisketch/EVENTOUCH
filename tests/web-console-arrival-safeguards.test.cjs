@@ -79,9 +79,9 @@ test("an approve without a following entry is a reported partial success, not a 
 test("handover and cancel bind to the desk the last fresh read named", () => {
   const source = work();
   assert.match(source, /const atDesk = arrivalDesk\?\.id === deskId \? arrivalDesk : null;/u);
-  assert.match(source, /if \(!atEntry \|\| arrivals\.view\?\.desk\.id !== deskId\) return \{ ok: false as const, message: "데스크 상태를 다시 확인한 뒤 진행해 주세요\." \};/u,
+  assert.match(source, /if \(!atEntry \|\| arrivals\.view\?\.desk\.id !== deskId\) return \{ ok: false as const, message: "출입구 상태를 다시 확인한 뒤 진행해 주세요\." \};/u,
     "handover refuses a desk switch or refresh that happened meanwhile");
-  assert.match(source, /if \(!arrivalsOn \|\| !atDesk \|\| arrivals\.view\?\.desk\.id !== deskId\) return \{ ok: false as const, message: "데스크 상태를 다시 확인한 뒤 진행해 주세요\." \};/u,
+  assert.match(source, /if \(!arrivalsOn \|\| !atDesk \|\| arrivals\.view\?\.desk\.id !== deskId\) return \{ ok: false as const, message: "출입구 상태를 다시 확인한 뒤 진행해 주세요\." \};/u,
     "cancel refuses the same stale-desk case");
 });
 
@@ -121,8 +121,8 @@ test("print jobs revalidate the latest scope on the late claim and report exactl
     assert.doesNotMatch(arrivals(), new RegExp(banned, "u"), `no hardware promise in DeskArrivals: ${banned}`);
   }
   assert.doesNotMatch(work(), /명찰을 인쇄로 보냈습니다/u, "no hardware promise in StaffEventWork");
-  assert.match(arrivals(), /출력 보고됨/u, "a printed tag is reported as a report, not a physical fact");
-  assert.match(arrivals(), /종이 명찰이 나왔는지 확인하세요|명찰 출력 보고됨/u);
+  assert.match(arrivals(), /프린터로 보냄/u, "the screen says what it did, never that a paper came out");
+  assert.match(arrivals(), /종이 명찰이 나왔는지 확인하세요|명찰을 프린터로 보냄/u);
   assert.match(work(), /인쇄 창에 출력을 보냈습니다\. 종이 명찰이 나왔는지 확인하세요\./u,
     "the scan print state names the dialog handoff and asks for a paper check");
 });

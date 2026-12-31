@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const fs = require('node:fs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
+const { fillApplication } = require('./audit-apply.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 
@@ -29,9 +30,7 @@ async function main() {
     const prepare = async slug => {
       const page = await context.newPage();
       await page.goto(`${fixture.baseUrl}/event/${slug}/register`);
-      await page.locator('#field-name').fill('합성 동시 신청 참가자');
-      await page.locator('#field-phone').fill(phone);
-      if (await page.locator('#consent').count()) await page.locator('#consent').check();
+      await fillApplication(page, { name: '합성 동시 신청 참가자', phone: phone });
       return page;
     };
     if (mode === 'legacy') {

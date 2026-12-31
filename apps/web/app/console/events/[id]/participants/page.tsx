@@ -1,4 +1,5 @@
 import ParticipantList from "./ParticipantList";
+import { configuredPublicBase } from "../../../../../lib/public-origin";
 
 // Slice 6b of the frontend migration: operator participant management.
 // Status changes go through participant.status under the operator session;
@@ -12,7 +13,7 @@ export default async function ConsoleParticipantsPage({
   const { id } = await params;
   return (
     <section className="console-page participants-page">
-      <ParticipantList eventId={id} />
+      <ParticipantList eventId={id} publicBase={configuredPublicBase()} />
     </section>
   );
 }

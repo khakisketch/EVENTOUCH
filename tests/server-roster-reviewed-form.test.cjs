@@ -296,8 +296,11 @@ test('unsupported base projections are refused while the supported ones pass', a
 test('reserved object keys can never be a reviewed question id', async () => {
   for (const id of ['__proto__', 'constructor', 'prototype']) {
     await setPublished(ids.legacy, { publishedFields: [...base, { id, label: '예약어', type: 'text', required: false, options: [] }] });
-    const response = await create(ids.legacy, { name: '예약어', phone: '01070000005', expectedPublishedVersion: 2, answers: { [id]: 'x' } });
-    assert.equal(response.json.code, 'PARTICIPANT_FORM_UNAVAILABLE', id);
+    const send = (answers) => create(ids.legacy, { name: '예약어', phone: '01070000005', expectedPublishedVersion: 2, answers });
+    assert.equal((await send({})).json.code, 'PARTICIPANT_FORM_UNAVAILABLE', id);
+    // A request that carries 「__proto__」 is refused as a whole, before any form is read.
+    const named = await send({ [id]: 'x' });
+    assert.deepEqual([named.status >= 400, named.json.code], [true, id === '__proto__' ? undefined : 'PARTICIPANT_FORM_UNAVAILABLE'], id);
   }
 });
 

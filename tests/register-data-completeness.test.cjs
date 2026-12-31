@@ -4,6 +4,7 @@
 // projection, including older workspaces normalized by the server.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { readRegisterSource } = require('./helpers/register-sources.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -30,7 +31,7 @@ function loadModule(file) {
 
 const { parseRegisterData: parse, parsePublishedRegisterFields } = loadModule(path.join(web, 'app/event/[slug]/register/register-data.ts'));
 const registerPage = fs.readFileSync(path.join(web, 'app/event/[slug]/register/page.tsx'), 'utf8');
-const registerForm = fs.readFileSync(path.join(web, 'app/event/[slug]/register/RegisterForm.tsx'), 'utf8');
+const registerForm = readRegisterSource();
 const event = publicEvent({ id: 'fixture', slug: 'fixture', payload: {
   name: '합성 행사', stage: 'READY', features: [],
 } });

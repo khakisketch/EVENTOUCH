@@ -1,11 +1,14 @@
 'use strict';
 
 const { normalizeEvent, normalizeWorkspace, workspaceChangesForSave, operatorDeskProjection, operatorBoothTime } = require('../state');
+const { switchOnFeatures } = require('../feature-on-demand');
 const { managerWriteAllowed } = require('../event-permissions');
 const { attendanceNeedsReview, indexLatestChecks } = require('../../apps/web/lib/attendance-state.cjs');
 const { reconciliationIndex, ownValue } = require('../attendance-reconciliation');
 const { createCheckinReads, recordAttempt, recordableFailure, attemptSubject, ATTEMPT_COMMANDS } = require('../checkin-reads');
 const { attendanceSourceAvailability } = require('../attendance-source-availability');
+const { guestGate, operatorGate } = require('../event-queue');
+const { WITHOUT_LOG } = require('../workspace-columns');
 const {
   failure,
   object,
@@ -19,8 +22,9 @@ const {
   resolveStoredFile,
 } = require('./shared.ts');
 const checkinImport = require('./checkin-import');
+const { boothAuthMode, parseAuthModeInput, ownMode } = require('../booth-modes');
 const {
-  arrivalPersonByTicket, arrivalReview, claimPrint, closeArrivals, deskArrivalView, openArrivalFor, recordArrival,
+  arrivalPersonByTicket, arrivalReview, claimPrint, closeArrivals, deskArrivalView, isOpenArrival, openArrivalFor, recordArrival,
   reportPrint, requireEntryDesk, requireOpenArrival,
 } = require('../arrivals');
 
@@ -38,6 +42,7 @@ const COMMANDS = new Set([
   'check.import-preview',
   'check.import-apply',
   'booth.save',
+  'booth.delete',
   'booth.mode',
   'booth.mode-reviewed',
   'booth.visit',
@@ -384,7 +389,7 @@ function guardDeskSnapshot(desk, expected) {
       !(expected.name === null || typeof expected.name === 'string') ||
       !(expected.action === null || typeof expected.action === 'string') ||
       typeof expected.mode !== 'string' || typeof expected.open !== 'boolean') {
-    throw failure(400, '확인한 데스크 정보를 다시 불러오세요.', 'expectedDesk');
+    throw failure(400, '확인한 출입구 정보를 다시 불러오세요.', 'expectedDesk');
   }
   const current = {
     name: typeof desk.name === 'string' ? desk.name : null,
@@ -393,7 +398,7 @@ function guardDeskSnapshot(desk, expected) {
     open: desk.open !== false,
   };
   if (Object.keys(current).some((key) => expected[key] !== current[key])) {
-    throw failure(409, '데스크 정보가 변경되었습니다. 최신 내용을 확인한 뒤 다시 진행하세요.', 'expectedDesk', 'DESK_CHANGED');
+    throw failure(409, '출입구 정보가 변경되었습니다. 최신 내용을 확인한 뒤 다시 진행하세요.', 'expectedDesk', 'DESK_CHANGED');
   }
 }
 
@@ -401,15 +406,15 @@ function updateDesk(workspace, input) {
   const name = clean(input.name, 60);
   const action = clean(input.action, 8).toUpperCase();
   const mode = clean(input.mode, 16).toLowerCase() || 'desk';
-  if (!name) throw failure(400, '데스크 이름을 입력하세요', 'name');
+  if (!name) throw failure(400, '출입구 이름을 입력하세요', 'name');
   if (!['IN', 'OUT'].includes(action) || !['desk', 'kiosk', 'tablet'].includes(mode)) {
-    throw failure(400, '데스크 작업과 화면을 선택하세요');
+    throw failure(400, '입장인지 퇴장인지와 쓸 기기를 고르세요');
   }
 
   const id = clean(input.id, 120);
   const old = id ? list(workspace.desks).find((desk) => desk && String(desk.id) === id) : null;
-  if (id && !old) throw failure(404, '데스크를 찾을 수 없습니다');
-  if (old && old.deletedAt) throw failure(409, '삭제된 데스크는 수정할 수 없습니다.', undefined, 'DESK_DELETED');
+  if (id && !old) throw failure(404, '출입구를 찾을 수 없습니다');
+  if (old && old.deletedAt) throw failure(409, '지운 출입구는 수정할 수 없습니다.', undefined, 'DESK_DELETED');
   // New editors submit the whole snapshot they opened, not just the open
   // flag: a different name, direction or mode can also make an old edit
   // destructive. The event/workspace row is already locked here and an
@@ -442,18 +447,18 @@ function updateDesk(workspace, input) {
 
 function setDeskOpen(workspace, input) {
   const desk = list(workspace.desks).find((item) => item && String(item.id) === clean(input.id, 120));
-  if (!desk) throw failure(404, '데스크를 찾을 수 없습니다.');
-  if (desk.deletedAt) throw failure(409, '삭제된 데스크는 가동할 수 없습니다.', undefined, 'DESK_DELETED');
-  if (typeof input.open !== 'boolean') throw failure(400, '데스크 가동 상태를 지정하세요.');
+  if (!desk) throw failure(404, '출입구를 찾을 수 없습니다.');
+  if (desk.deletedAt) throw failure(409, '지운 출입구는 다시 열 수 없습니다.', undefined, 'DESK_DELETED');
+  if (typeof input.open !== 'boolean') throw failure(400, '출입구를 열지 멈출지 정하세요.');
   // A stopped IN desk can become a stopped OUT desk while the operator is
   // deciding to start it; matching the open flag alone would miss that.
   guardDeskSnapshot(desk, input.expectedDesk);
   if (input.expectedOpen !== undefined) {
     if (typeof input.expectedOpen !== 'boolean') {
-      throw failure(400, '확인한 데스크 가동 상태를 다시 불러오세요.', 'expectedOpen');
+      throw failure(400, '확인한 출입구 상태를 다시 불러오세요.', 'expectedOpen');
     }
     if ((desk.open !== false) !== input.expectedOpen) {
-      throw failure(409, '데스크 가동 상태가 변경되었습니다. 최신 상태를 확인하세요.', 'expectedOpen', 'DESK_OPEN_CHANGED');
+      throw failure(409, '출입구 상태가 그사이 바뀌었습니다. 최신 상태를 확인하세요.', 'expectedOpen', 'DESK_OPEN_CHANGED');
     }
   }
   // An operator may always stop an incomplete legacy desk, but starting it
@@ -464,14 +469,14 @@ function setDeskOpen(workspace, input) {
   // remains confirmable even when its desk is changed later.
   if (input.open === true) {
     if (typeof desk.name !== 'string' || !desk.name.trim()) {
-      throw failure(409, '데스크 이름을 입력한 뒤 가동하세요.', 'name', 'DESK_INCOMPLETE');
+      throw failure(409, '출입구 이름을 정한 뒤 여세요.', 'name', 'DESK_INCOMPLETE');
     }
     if (!['IN', 'OUT'].includes(desk.action)) {
-      throw failure(409, '데스크의 입장·퇴장 방향을 선택한 뒤 가동하세요.', 'action', 'DESK_INCOMPLETE');
+      throw failure(409, '입장인지 퇴장인지 정한 뒤 여세요.', 'action', 'DESK_INCOMPLETE');
     }
     const mode = typeof desk.mode === 'string' && desk.mode ? desk.mode : 'desk';
     if (!['desk', 'kiosk', 'tablet'].includes(mode)) {
-      throw failure(409, '데스크 화면을 선택한 뒤 가동하세요.', 'mode', 'DESK_INCOMPLETE');
+      throw failure(409, '출입구에서 쓸 기기를 고른 뒤 여세요.', 'mode', 'DESK_INCOMPLETE');
     }
   }
   desk.open = input.open;
@@ -492,21 +497,21 @@ async function deleteDesks(client, event, workspace, input, now) {
   const rawIds = Array.isArray(input.ids) ? input.ids : [];
   const ids = [...new Set(rawIds.map((value) => clean(value, 120)).filter(Boolean))];
   if (!ids.length || rawIds.length !== ids.length || ids.length > DESK_DELETE_MAX) {
-    throw failure(400, `삭제할 데스크를 1~${DESK_DELETE_MAX}개 선택하세요.`, 'ids');
+    throw failure(400, `지울 출입구를 1~${DESK_DELETE_MAX}개 고르세요.`, 'ids');
   }
   let expected = null;
   if (input.expectedDesks !== undefined) {
-    if (!Array.isArray(input.expectedDesks)) throw failure(400, '확인한 데스크 정보를 다시 불러오세요.', 'expectedDesks');
+    if (!Array.isArray(input.expectedDesks)) throw failure(400, '확인한 출입구 정보를 다시 불러오세요.', 'expectedDesks');
     expected = new Map(input.expectedDesks.map((item) => [clean(object(item).id, 120), item]));
   }
   const desks = ids.map((id) => {
     const desk = list(workspace.desks).find((item) => item && String(item.id) === id && !item.deletedAt);
-    if (!desk) throw failure(404, '데스크를 찾을 수 없습니다.', 'ids');
+    if (!desk) throw failure(404, '출입구를 찾을 수 없습니다.', 'ids');
     return desk;
   });
   if (expected) {
     for (const desk of desks) {
-      if (!expected.has(String(desk.id))) throw failure(400, '확인한 데스크 정보를 다시 불러오세요.', 'expectedDesks');
+      if (!expected.has(String(desk.id))) throw failure(400, '확인한 출입구 정보를 다시 불러오세요.', 'expectedDesks');
       const snapshot = object(expected.get(String(desk.id)));
       guardDeskSnapshot(desk, { name: snapshot.name, action: snapshot.action, mode: snapshot.mode, open: snapshot.open });
     }
@@ -533,15 +538,15 @@ async function deleteDesks(client, event, workspace, input, now) {
   const names = desks.map((desk) => String(desk.name || '')).join(', ');
   return {
     body: { deleted: ids, cancelledArrivals },
-    auditDetail: clean(`데스크 삭제: ${names}${cancelledArrivals ? ` (대기 도착 ${cancelledArrivals}건 취소)` : ''}`, 300),
+    auditDetail: clean(`${names}${cancelledArrivals ? ` (대기 도착 ${cancelledArrivals}건 취소)` : ''}`, 300),
   };
 }
 
 function duplicateDesk(workspace, input) {
   const id = clean(input.id, 120);
   const old = list(workspace.desks).find((item) => item && String(item.id) === id);
-  if (!old) throw failure(404, '데스크를 찾을 수 없습니다.');
-  if (old.deletedAt) throw failure(409, '삭제된 데스크는 복제할 수 없습니다.', undefined, 'DESK_DELETED');
+  if (!old) throw failure(404, '출입구를 찾을 수 없습니다.');
+  if (old.deletedAt) throw failure(409, '지운 출입구는 복제할 수 없습니다.', undefined, 'DESK_DELETED');
   guardDeskSnapshot(old, input.expectedDesk);
   const baseName = typeof old.name === 'string' ? old.name : '';
   const desk = {
@@ -583,7 +588,7 @@ async function assignStaff(client, event, workspace, input) {
   }
   if (!targetExists) throw failure(404, '선택한 업무 대상을 찾을 수 없습니다.');
   if (type === 'BOOTH' && !list(event.features).includes('stamp')) {
-    throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');
+    throw failure(409, '부스를 쓰지 않는 행사입니다. 부스 설정에서 「부스 사용」을 켜세요.');
   }
 
   const existing = await client.query(
@@ -714,22 +719,22 @@ function scan(workspace, event, actor, input, assignment, { trusted = false, ree
   requireLive(event, '행사 진행 중에 출입을 처리할 수 있습니다. 매니저에게 진행 단계 확인을 요청하세요.');
   const deskId = clean(input.deskId || input.targetId, 120);
   const desk = list(workspace.desks).find((item) => item && String(item.id) === deskId);
-  if (!desk) throw failure(400, '등록 데스크를 선택하세요.');
+  if (!desk) throw failure(400, '출입구를 고르세요.');
   if (assignment && (assignment.type !== 'DESK' || assignment.targetId !== deskId)) {
-    throw failure(403, '배정된 데스크에서만 처리할 수 있습니다.');
+    throw failure(403, '배정된 출입구에서만 처리할 수 있습니다.');
   }
-  if (desk.deletedAt) throw failure(409, '삭제된 데스크입니다. 다른 데스크에서 처리하세요.', undefined, 'DESK_DELETED');
+  if (desk.deletedAt) throw failure(409, '지운 출입구입니다. 다른 출입구에서 처리하세요.', undefined, 'DESK_DELETED');
   if (desk.open === false) {
-    throw failure(409, '이 데스크는 닫혀 있습니다. 운영자가 다시 가동한 뒤 상태를 확인하세요.', undefined, 'DESK_CLOSED');
+    throw failure(409, '지금은 받지 않는 출입구입니다. 운영자가 다시 연 뒤 상태를 확인하세요.', undefined, 'DESK_CLOSED');
   }
   const action = clean(desk.action, 8).toUpperCase();
-  if (!['IN', 'OUT'].includes(action)) throw failure(409, '데스크 작업을 확인하세요.');
+  if (!['IN', 'OUT'].includes(action)) throw failure(409, '출입구가 입장인지 퇴장인지 확인하세요.');
   if (Object.hasOwn(input, 'expectedAction')) {
     if (input.expectedAction !== 'IN' && input.expectedAction !== 'OUT') {
       throw failure(400, '입장 또는 퇴장 방향을 확인하세요.', 'expectedAction');
     }
     if (input.expectedAction !== action) {
-      throw failure(409, '데스크의 입장·퇴장 방향이 바뀌었습니다.', undefined, 'DESK_ACTION_CHANGED');
+      throw failure(409, '출입구의 입장·퇴장 방향이 바뀌었습니다.', undefined, 'DESK_ACTION_CHANGED');
     }
   }
   const code = ticketCode(input.ticket);
@@ -837,7 +842,7 @@ function arrivalCommand(workspace, event, actor, command, input, assignment, now
   requireLive(event, '행사 진행 중에 도착과 입장을 처리할 수 있습니다.');
   const desk = requireEntryDesk(workspace, input.deskId);
   if (assignment && (assignment.type !== 'DESK' || assignment.targetId !== String(desk.id))) {
-    throw failure(403, '배정된 데스크에서만 처리할 수 있습니다.');
+    throw failure(403, '배정된 출입구에서만 처리할 수 있습니다.');
   }
   if (command === 'arrival.record') {
     const person = arrivalPersonByTicket(workspace, ticketCode(input.ticket));
@@ -914,7 +919,7 @@ function requireRewardDesk(workspace, assignment) {
   if (!assignment) return;
   const desk = list(workspace.desks).find((item) => item && String(item.id) === assignment.targetId);
   if (desk?.open === false || clean(desk?.action, 8).toUpperCase() !== 'OUT') {
-    throw failure(409, '가동 중인 퇴장 데스크에서만 경품을 처리할 수 있습니다.', undefined, 'REWARD_DESK_CHANGED');
+    throw failure(409, '받고 있는 퇴장 출입구에서만 경품을 처리할 수 있습니다.', undefined, 'REWARD_DESK_CHANGED');
   }
 }
 
@@ -949,7 +954,7 @@ async function requireRewardVerification(client, event, actor, assignment, perso
 // (by ticket code or id) and only their reward entitlements. No contact
 // details, no ticket bearer, nobody else's rewards.
 async function lookupRewards(client, workspace, event, actor, assignment, input) {
-  if (!list(event.features).includes('reward')) throw failure(409, '이 행사에서 경품 기능을 먼저 켜세요.');
+  if (!list(event.features).includes('reward')) throw failure(409, '이 행사에서는 경품을 쓰지 않습니다.');
   requireRewardDesk(workspace, assignment);
   const code = ticketCode(input.ticket);
   const person = assignment && code ? findTicket(workspace, code) : findScannedPerson(workspace, input);
@@ -978,7 +983,7 @@ async function lookupRewards(client, workspace, event, actor, assignment, input)
 // path uses: READY becomes RECEIVED once, and a second collection of the
 // same reward is refused. Idempotent by commandId like every other command.
 async function collectReward(client, workspace, event, actor, assignment, input) {
-  if (!list(event.features).includes('reward')) throw failure(409, '이 행사에서 경품 기능을 먼저 켜세요.');
+  if (!list(event.features).includes('reward')) throw failure(409, '이 행사에서는 경품을 쓰지 않습니다.');
   requireRewardDesk(workspace, assignment);
   const reward = list(workspace.rewards).find((item) => item && String(item.id) === clean(input.id, 120));
   if (!reward) throw failure(404, '경품을 찾을 수 없습니다');
@@ -1023,7 +1028,7 @@ function correctCheck(workspace, event, actor, input, assignment, now, commandId
   if (!reason) throw failure(400, '정정 사유를 입력하세요.', 'reason');
   if (assignment && (assignment.type !== 'DESK' || assignment.targetId !== String(row.deskId) ||
     String(row.actor) !== String(actor.id))) {
-    throw failure(403, '본인이 배정된 데스크에서 처리한 기록만 정정할 수 있습니다.');
+    throw failure(403, '본인이 배정된 출입구에서 처리한 기록만 정정할 수 있습니다.');
   }
   const person = list(workspace.participants).find((item) => item && String(item.id) === String(row.participantId));
   if (assignment && (!person || person.cancelled === true || String(person.status || '').toUpperCase() === 'CANCELLED' ||
@@ -1048,7 +1053,7 @@ function correctCheck(workspace, event, actor, input, assignment, now, commandId
 const BOOTH_LIMIT_MAX = 99;
 
 function updateBooth(workspace, event, input, stampImage) {
-  if (!list(event.features).includes('stamp')) throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');
+  if (!list(event.features).includes('stamp')) throw failure(409, '부스를 쓰지 않는 행사입니다. 부스 설정에서 「부스 사용」을 켜세요.');
   const id = clean(input.id, 120);
   const old = id ? list(workspace.booths).find((booth) => booth && String(booth.id) === id) : null;
   if (id && !old) throw failure(404, '부스를 찾을 수 없습니다.');
@@ -1141,6 +1146,16 @@ function updateBooth(workspace, event, input, stampImage) {
       activeVisits(workspace).some((visit) => String(visit.boothId) === String(old.id))) {
     throw failure(409, '인증 기록이 있는 부스는 이용권 유형과 수량을 바꿀 수 없습니다.', 'ticketKind', 'BOOTH_TICKET_LOCKED');
   }
+  // Per-booth 인증 방식: absent keeps the stored value, '' clears the override (follow the event default).
+  let authMode = ownMode(old);
+  if (Object.hasOwn(input, 'authMode')) {
+    const parsed = parseAuthModeInput(input.authMode);
+    if (parsed === null) throw failure(400, '부스 인증 방식을 선택하세요.', 'authMode');
+    authMode = parsed;
+  }
+  if (old && authMode !== ownMode(old) && activeVisits(workspace).some((visit) => String(visit.boothId) === String(old.id))) {
+    throw failure(409, '인증 기록이 있는 부스는 인증 방식을 바꿀 수 없습니다.', 'authMode', 'BOOTH_VISITS_EXIST');
+  }
   const used = Math.max(0, Number(old && old.used) || 0);
   if (capacity > 0 && capacity < used) throw failure(409, '이미 사용한 수량보다 적게 설정할 수 없습니다.');
   const booth = old || { id: nextId('booth') };
@@ -1157,6 +1172,8 @@ function updateBooth(workspace, event, input, stampImage) {
     ...(old && !Object.hasOwn(old, 'ticketKind') && ticketKind === 'NONE' && !Object.hasOwn(input, 'ticketKind')
       ? {} : { ticketKind, ticketQty }),
   });
+  if (authMode) booth.authMode = authMode;
+  else delete booth.authMode;
   if (stampImage === null) delete booth.stampImage;
   else if (stampImage) booth.stampImage = stampImage;
   if (!old) workspace.booths.push(booth);
@@ -1169,6 +1186,31 @@ function updateBooth(workspace, event, input, stampImage) {
     result.endsAt = operatorBoothTime(booth.endsAt);
   }
   return { status: old ? 200 : 201, body: { booth: result } };
+}
+
+// Removes the booth from the event: the attendee board, the booth map and staff duty lose it at once.
+// Visits already made stay (stamps earned, ticket balance and prizes are history), and the booth itself
+// moves to `removedBooths` so those visits can still be traced to a name.
+async function deleteBooth(client, event, workspace, input, now) {
+  const id = clean(input.id, 120);
+  const booth = list(workspace.booths).find((item) => item && String(item.id) === id);
+  if (!booth) throw failure(404, '부스를 찾을 수 없습니다. 이미 삭제됐을 수 있습니다.', 'id');
+  if (input.expectedName !== undefined && String(booth.name || '') !== String(input.expectedName)) {
+    throw failure(409, '부스 정보가 변경되었습니다. 최신 내용을 확인한 뒤 다시 삭제하세요.', undefined, 'BOOTH_CHANGED');
+  }
+  workspace.booths = workspace.booths.filter((item) => item !== booth);
+  workspace.removedBooths = [...list(workspace.removedBooths), { ...booth, deletedAt: now }];
+  // A saved map position of a missing booth would refuse the next publish.
+  for (const map of [object(workspace.boothMap).draft, object(workspace.boothMap).published]) {
+    if (map && Array.isArray(map.points)) map.points = map.points.filter((point) => !(point && String(point.boothId) === id));
+  }
+  await client.query(
+    `UPDATE staff_assignments SET active = false
+     WHERE event_id = $1 AND type = 'BOOTH' AND target_id = $2 AND active = true`,
+    [event.id, id]
+  );
+  workspace.assignments = list(workspace.assignments).filter((item) => !(item && item.type === 'BOOTH' && String(item.targetId) === id));
+  return { body: { deleted: id }, auditDetail: clean(`${booth.name || id}`, 300) };
 }
 
 function setBoothMode(workspace, input) {
@@ -1240,7 +1282,7 @@ function boothUnavailableMessage(booth, current) {
   return unavailable ? unavailable.message : null;
 }
 
-// Gacha tickets: a booth either leaves the balance alone (NONE, every booth
+// 이용권: a booth either leaves the balance alone (NONE, every booth
 // saved before this feature), grants `ticketQty` (INCREASE) or spends it
 // (DECREASE). The balance is derived, never stored: the event's starting
 // amount plus the signed `delta` snapshotted on each active visit, so it
@@ -1279,17 +1321,19 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
   }
   let boothId;
   if (guestTicketToken) {
-    if (workspace.stampMode !== 'SELF') throw failure(409, '스태프가 티켓을 확인하는 방식입니다. 본인의 티켓을 제시하세요.', undefined, 'BOOTH_MODE_CHANGED');
     const prefix = `ET:BOOTH:${event.id}:`;
     const code = clean(input.code, 512);
     if (!code.startsWith(prefix)) throw failure(400, '이 행사의 부스 QR이 아닙니다.');
     boothId = code.slice(prefix.length);
   } else {
-    if (workspace.stampMode !== 'STAFF') throw failure(409, '참가자가 부스 QR을 스캔하는 방식입니다.', undefined, 'BOOTH_MODE_CHANGED');
     boothId = clean(input.boothId || input.targetId, 120);
   }
   const booth = list(workspace.booths).find((item) => item && String(item.id) === boothId);
   if (!booth) throw failure(404, '부스를 찾을 수 없습니다.', undefined, 'BOOTH_UNAVAILABLE');
+  // The booth's own 인증 방식 wins over the event default (booth.authMode), checked once the booth is known.
+  const modeOfBooth = boothAuthMode(workspace, booth);
+  if (guestTicketToken && modeOfBooth !== 'SELF') throw failure(409, '스태프가 티켓을 확인하는 방식입니다. 본인의 티켓을 제시하세요.', undefined, 'BOOTH_MODE_CHANGED');
+  if (!guestTicketToken && modeOfBooth !== 'STAFF') throw failure(409, '참가자가 부스 QR을 스캔하는 방식입니다.', undefined, 'BOOTH_MODE_CHANGED');
   if (assignment && (assignment.type !== 'BOOTH' || assignment.targetId !== boothId)) {
     throw failure(403, '배정된 부스만 처리할 수 있습니다.');
   }
@@ -1312,32 +1356,32 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
   const ticketKind = boothTicketKind(booth);
   const ticketQty = boothTicketQty(booth);
   const balanceBefore = ticketBalanceOf(workspace, person.id);
-  // The balance is read after the event row lock, so two requests for the
-  // last ticket serialize and exactly one succeeds. A refusal writes nothing.
-  if (ticketKind === 'DECREASE' && balanceBefore < ticketQty) {
-    throw failure(409, '이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요.', undefined, 'TICKET_INSUFFICIENT');
-  }
   const visitsByBooth = new Map();
   for (const visit of activeVisits(workspace)) {
     if (!visit || String(visit.participantId) !== String(person.id)) continue;
     const id = String(visit.boothId);
     visitsByBooth.set(id, (visitsByBooth.get(id) || 0) + 1);
   }
-  // A gacha booth has no per-person count: the ticket balance is its limit.
-  if (ticketKind !== 'DECREASE' && (visitsByBooth.get(boothId) || 0) >= boothVisitLimit(booth)) {
+  // Every booth, also one that takes tickets, is used up to its own 1인 횟수 (owner 2026-12-23): one use is one stamp.
+  if ((visitsByBooth.get(boothId) || 0) >= boothVisitLimit(booth)) {
     if (!guestTicketToken) {
       throw failure(409, '이 참가자는 이 부스의 인증 횟수를 모두 사용했습니다.', undefined, 'BOOTH_LIMIT_REACHED');
     }
     const alternatives = list(workspace.booths).filter((item) =>
       item && item.id != null && String(item.id) !== '' && String(item.id) !== boothId &&
       !boothUnavailableMessage(item, current) &&
-      (boothTicketKind(item) === 'DECREASE' ? balanceBefore >= boothTicketQty(item)
-        : (visitsByBooth.get(String(item.id)) || 0) < boothVisitLimit(item))
+      (boothTicketKind(item) !== 'DECREASE' || balanceBefore >= boothTicketQty(item)) &&
+      (visitsByBooth.get(String(item.id)) || 0) < boothVisitLimit(item)
     ).length;
     const nextStep = alternatives
       ? `지금 인증할 수 있는 다른 부스는 ${alternatives}곳입니다.`
       : '지금 인증할 수 있는 다른 부스가 없습니다.';
     throw failure(409, `이 부스의 인증 횟수를 모두 사용했습니다. ${nextStep}`, undefined, 'BOOTH_LIMIT_REACHED');
+  }
+  // The balance is read after the event row lock, so two requests for the
+  // last ticket serialize and exactly one succeeds. A refusal writes nothing.
+  if (ticketKind === 'DECREASE' && balanceBefore < ticketQty) {
+    throw failure(409, '이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요.', undefined, 'TICKET_INSUFFICIENT');
   }
 
   booth.used = Math.max(0, Number(booth.used) || 0) + 1;
@@ -1350,7 +1394,7 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
     name: String(person.name || ''),
     actor: String(actor.id),
     at: now,
-    mode: workspace.stampMode,
+    mode: modeOfBooth,
     ...ticketFields,
   };
   workspace.visits.unshift(row);
@@ -1368,8 +1412,10 @@ function activeVisits(workspace) {
 
 // Per-event stamp-tour goal: collect stamps at `count` different booths and
 // earn one on-site prize. Absent or malformed means no goal (the default).
-function stampGoalOf(workspace) {
+// `enabled: false` (2026-12-28 owner: 켜기·끄기) keeps the count and prize but acts as no goal.
+function stampGoalOf(workspace, { evenOff = false } = {}) {
   const goal = object(workspace.stampGoal);
+  if (goal.enabled === false && !evenOff) return null;
   const count = Number(goal.count);
   const prize = clean(goal.prize, 80);
   return Number.isSafeInteger(count) && count >= 1 && count <= 100 && prize ? { count, prize } : null;
@@ -1412,7 +1458,7 @@ function stampGoalReward(workspace, event, person, now) {
 }
 
 function saveStampGoal(workspace, event, input) {
-  if (!list(event.features).includes('stamp')) throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');
+  if (!list(event.features).includes('stamp')) throw failure(409, '부스를 쓰지 않는 행사입니다. 부스 설정에서 「부스 사용」을 켜세요.');
   if (Object.hasOwn(input, 'ticketInitial')) {
     const initial = Number(input.ticketInitial);
     if (!Number.isInteger(initial) || initial < 0 || initial > 999) throw failure(400, '시작 이용권은 0~999장의 정수로 입력하세요.', 'ticketInitial');
@@ -1429,14 +1475,16 @@ function saveStampGoal(workspace, event, input) {
   }
   // The starting amount is independent of the goal: it is echoed whenever it was part of the request.
   const echoInitial = Object.hasOwn(input, 'ticketInitial') ? { ticketInitial: workspace.ticketInitial } : {};
+  if (input.enabled !== undefined && typeof input.enabled !== 'boolean') throw failure(400, '완주 경품 켜기·끄기를 확인하세요.', 'enabled');
   const prize = clean(input.prize, 80);
+  if (!prize && input.enabled === true) throw failure(400, '완주 경품 이름을 입력하세요.', 'prize');
   if (!prize) {
     delete workspace.stampGoal;
     return { body: { stampGoal: null, ...echoInitial } };
   }
   const count = Number(input.count);
   if (!Number.isSafeInteger(count) || count < 1 || count > 100) throw failure(400, '완주 기준은 1~100곳으로 입력하세요.', 'count');
-  workspace.stampGoal = { count, prize };
+  workspace.stampGoal = { count, prize, ...(input.enabled === false ? { enabled: false } : {}) };
   // A goal set or lowered mid-event pays out to everyone who already meets it,
   // in this same transaction: their phones would otherwise say 완주 with no prize.
   let minted = 0;
@@ -1452,7 +1500,7 @@ function saveStampGoal(workspace, event, input) {
 // when, plus who corrected it and why. Its booth stock comes back, and a
 // completion prize that no longer holds is cancelled unless already handed over.
 function correctVisit(workspace, event, actor, input, now) {
-  if (!list(event.features).includes('stamp')) throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');
+  if (!list(event.features).includes('stamp')) throw failure(409, '부스를 쓰지 않는 행사입니다. 부스 설정에서 「부스 사용」을 켜세요.');
   const reason = clean(input.reason, 200);
   if (!reason) throw failure(400, '정정 사유를 입력하세요.', 'reason');
   const visit = list(workspace.visits).find((item) => item && String(item.id) === clean(input.visitId, 160));
@@ -1468,9 +1516,12 @@ function correctVisit(workspace, event, actor, input, now) {
   const booth = list(workspace.booths).find((item) => item && String(item.id) === String(visit.boothId));
   if (booth) booth.used = Math.max(0, (Number(booth.used) || 0) - 1);
   const body = { visitId: String(visit.id), boothId: String(visit.boothId), participantId: String(visit.participantId) };
-  const goal = stampGoalOf(workspace);
+  // A prize already waiting is taken back by the count it was given for, also while the goal is switched off. A goal
+  // raised since then takes nothing from who had earned it, and one lowered since then counts for them too.
+  const goal = stampGoalOf(workspace, { evenOff: true });
   const reward = list(workspace.rewards).find((item) => item && item.id === `stampgoal-${visit.participantId}`);
-  if (goal && reward && stampedBooths(workspace, visit.participantId) < goal.count) {
+  const needed = Math.min(...[reward?.source?.count, goal?.count].map(Number).filter((count) => count > 0));
+  if (reward && Number.isFinite(needed) && stampedBooths(workspace, visit.participantId) < needed) {
     if (reward.status === 'READY') {
       reward.status = 'CANCELLED';
       reward.cancelledBy = 'correction';
@@ -1576,7 +1627,7 @@ function createOperationsCommands(database) {
     // does a rejected desk action count as a failed attempt (W02-C).
     let attemptSubjectInfo = null;
     try {
-    return await database.transaction(async (client) => {
+    const run = () => database.transaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [id]);
       const row = await lockEvent(client, eventId);
       if (!row) throw failure(404, '요청한 행사를 찾을 수 없습니다.');
@@ -1594,7 +1645,8 @@ function createOperationsCommands(database) {
         try {
           opScope = await resolveEventAuthority(client, account, event.id);
         } catch (error) {
-          throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+          if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+          throw failure(error.status, error.message || '권한을 확인하세요', undefined, error.code);
         }
       }
       const authorized = guest
@@ -1666,7 +1718,7 @@ function createOperationsCommands(database) {
         }
         if (command === 'check.scan' && !scanRequestMatches(stored, workspace, {
           id, input: pendingInput, assignmentId: scanAssignmentId, ticket: pendingTicket,
-        })) throw failure(409, '이전 요청의 티켓 또는 데스크가 다릅니다. 현장 기록을 확인하세요.');
+        })) throw failure(409, '이전 요청의 티켓 또는 출입구가 다릅니다. 현장 기록을 확인하세요.');
         if (command === 'booth.visit' && !boothRequestMatches(stored, workspace, {
           id, eventId: event.id, actorId: guest ? null : account.id, input: pendingInput,
           assignmentId: boothAssignmentId, ticketToken, guest,
@@ -1787,6 +1839,9 @@ function createOperationsCommands(database) {
           result = { body: reconciled.body, reconciliationAudit: reconciled.audit };
           break;
         }
+        case 'booth.delete':
+          result = await deleteBooth(client, event, workspace, input, now);
+          break;
         case 'booth.save': {
           // Same file contract as the venue map: an uploaded file of this event, or null to remove.
           let stampImage;
@@ -1800,7 +1855,7 @@ function createOperationsCommands(database) {
         }
         case 'booth.mode':
         case 'booth.mode-reviewed': {
-          if (!list(event.features).includes('stamp')) throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');
+          if (!list(event.features).includes('stamp')) throw failure(409, '부스를 쓰지 않는 행사입니다. 부스 설정에서 「부스 사용」을 켜세요.');
           const original = object(row.workspace_payload);
           if (Object.hasOwn(original, 'visits') && !Array.isArray(original.visits)) {
             throw failure(409, '부스 인증 기록을 확인할 수 없습니다. 조직 관리자에게 문의하세요.', undefined, 'BOOTH_VISITS_UNAVAILABLE');
@@ -1824,6 +1879,13 @@ function createOperationsCommands(database) {
             ticketHash: ticketHash(guest ? ticketToken : ticketCode(input.ticket)), mode: guest ? 'SELF' : 'STAFF' };
           break;
         case 'stamp.goal.save':
+          // 완주 경품을 켜면 지급에 필요한 경품 기능도 같은 트랜잭션에서 켠다(server/feature-on-demand.js).
+          if (switchOnFeatures(event, command, input, workspace)) {
+            await client.query(
+              `UPDATE events SET payload = jsonb_set(payload, '{features}', $2::jsonb), revision = revision + 1, updated_at = now() WHERE id = $1`,
+              [event.id, JSON.stringify(event.features)]
+            );
+          }
           result = saveStampGoal(workspace, event, input);
           break;
         case 'booth.visit-correct':
@@ -1884,6 +1946,7 @@ function createOperationsCommands(database) {
       );
       return { status: result.status || 200, body: result.body || {}, replayed: false };
     });
+    return await (guest ? guestGate : operatorGate)(String(eventId), run);
     } catch (error) {
       // The transaction above has rolled back; record the rejection separately.
       if (attemptSubjectInfo && recordableFailure(error)) {
@@ -1900,7 +1963,7 @@ function createOperationsCommands(database) {
     return database.transaction(async (client) => {
       const found = await client.query(
         `SELECT e.id, e.slug, e.client_id, e.org_id, e.payload, e.revision,
-                w.payload AS workspace_payload, w.revision AS workspace_revision
+                ${WITHOUT_LOG} AS workspace_payload, w.revision AS workspace_revision
          FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
         [String(eventId)]
       );
@@ -1913,12 +1976,13 @@ function createOperationsCommands(database) {
       try {
         scope = await resolveEventAuthority(client, account, event.id, { requireHeaders: false });
       } catch (error) {
-        throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+        if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+        throw failure(error.status, error.message || '권한을 확인하세요', undefined, error.code);
       }
       const granted = await authorizeGrants(client, event, workspace, account, 'arrival.read', assignmentId, scope);
       const desk = list(workspace.desks).find((item) => item && String(item.id) === clean(deskId, 120));
       if (!desk || desk.deletedAt || (granted.assignment && granted.assignment.targetId !== String(desk.id))) {
-        throw failure(404, '데스크를 찾을 수 없습니다.');
+        throw failure(404, '출입구를 찾을 수 없습니다.');
       }
       const sources = attendanceSourceAvailability(row.workspace_payload);
       if (!sources.participants || !sources.checks) {
@@ -1949,7 +2013,7 @@ function createOperationsCommands(database) {
     return database.transaction(async (client) => {
       const found = await client.query(
         `SELECT e.id, e.slug, e.client_id, e.org_id, e.payload, e.revision,
-                w.payload AS workspace_payload, w.revision AS workspace_revision
+                ${WITHOUT_LOG} AS workspace_payload, w.revision AS workspace_revision
          FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
         [String(eventId)]
       );
@@ -1962,12 +2026,13 @@ function createOperationsCommands(database) {
       try {
         scope = await resolveEventAuthority(client, account, event.id, { requireHeaders: false });
       } catch (error) {
-        throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+        if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+        throw failure(error.status, error.message || '권한을 확인하세요', undefined, error.code);
       }
       const granted = await authorizeGrants(client, event, workspace, account, 'arrival.read', assignmentId, scope);
       const desk = list(workspace.desks).find((item) => item && String(item.id) === clean(deskId, 120));
       if (!desk || (granted.assignment && granted.assignment.targetId !== String(desk.id))) {
-        throw failure(404, '데스크를 찾을 수 없습니다.');
+        throw failure(404, '출입구를 찾을 수 없습니다.');
       }
       const person = list(workspace.participants).find((item) => item && String(item.id) === clean(participantId, 120));
       if (!person) throw failure(404, '이 행사에서 참가자를 찾을 수 없습니다.');
@@ -2040,4 +2105,4 @@ async function appendSelfExit(client, workspace, event, { person, desk, id, now 
   await projectCheckinRecord(client, event.id, scanned.row);
 }
 
-module.exports = { createOperationsCommands, COMMANDS, appendSelfExit };
+module.exports = { createOperationsCommands, COMMANDS, appendSelfExit, boothHooksForTest: { updateBooth, visitBooth } };

@@ -27,15 +27,16 @@ test('a name tag can be printed again for a person who already left; printing wr
 
 test('the recent list is always on screen, with a detail drawer and manual print per row', () => {
   assert.match(work, /import DeskRecentPanel from/);
-  assert.equal((work.match(/\{deskPanel\}/g) ?? []).length, 2, 'embedded side and below-the-bar');
-  assert.match(work, /renderDeskPanel\(true\)/);
+  assert.match(work, /const deskPanel = renderDeskPanel\(embedded \? "plain" : "card"\);/);
+  assert.match(work, /\{deskPanel \?\? <p className=\{prizeStyles\.sideHint\}>출입 기록을 확인할 수 없습니다\.<\/p>\}/, 'beside the scan on a wide screen');
+  assert.match(work, /\{!wide && activeTask === "desk" && \(consoleStatus \?\? deskPanel\) \?/, 'below it on a narrow one');
   assert.match(panel, /최근 처리/);
   assert.match(panel, /다시 확인/);
   assert.match(panel, /참가자 정보/);
-  assert.match(panel, /네임택 인쇄/);
-  assert.match(panel, /presentation="drawer"/);
+  assert.match(panel, /명찰 인쇄/);
+  assert.match(panel, /<ConsoleDialog title="참가자 정보"/);
   for (const tag of panel.match(/<ProductButton\b[^>]*>/g) ?? []) {
-    assert.match(tag, /variant="(ghost|primary)"/, 'every new button has an explicit role');
+    assert.match(tag, /variant="(ghost|secondary|primary|destructive)"/, 'every new button has an explicit role');
   }
 });
 
@@ -74,7 +75,7 @@ test('the scan result shows the scanned person\'s desk information without openi
   assert.match(work, /const showDeskInfo = deskMode === "desk" && result\.kind === "ok" && result\.action !== "STAMP" && !historicalScan && !result\.correctionChanged/);
   // Phone is masked on the result (public-facing screens), the drawer keeps the full number.
   assert.match(work, /maskPhone\(deskInfo\.detail\.phone\)/);
-  assert.match(panel, /\{ label: "연락처", value: detail\.phone \}/);
+  assert.match(panel, /\{ label: "연락처", value: csvPhone\(detail\.phone\) \}/);
   assert.match(work, /<dl className=\{prizeStyles\.deskInfo\}/);
   assert.match(work, /row\.value \|\| "입력 없음"/);
   // A failed read says so in one line and never implies the entry failed.
@@ -83,7 +84,7 @@ test('the scan result shows the scanned person\'s desk information without openi
   assert.match(work, /plainSuccess \? \(showDeskInfo \? 5000 : successBand \? 3000 : 1500\)/);
   assert.match(work, /const holdForNextScan = wide && !cameraMounted && !embedded;/);
   // 2026-12-16 HD1 (docs/design-decisions.md): the console desk (embedded) no longer hands back by itself in desk mode either; deskHold keeps the result until 「다음 참가자」.
-  assert.match(work, /const deskHold = deskHoldActive\(\{/);
+  assert.match(work, /const deskHold = !deskAuto && deskHoldActive\(\{/, 'a device may be set to move on by itself');
   assert.match(css, /\.deskInfo dd \{[^}]*word-break: keep-all/);
   assert.match(css, /\.overlay\[data-band\] \.deskInfo/);
   assert.doesNotMatch(css.slice(css.indexOf('.deskInfo {')), /#[0-9a-fA-F]{3,6}\b/);

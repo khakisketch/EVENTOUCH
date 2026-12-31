@@ -169,43 +169,43 @@ async function main() {
       }
 
       // 4. Draft guard: confirmed leave freezes the old screen and asks once; a declined leave changes nothing.
-      // The message compose screen holds a plain inline field; its back link is the way out (a link inside the frozen screen).
+      // 「완주 경품」은 칸이 화면에 바로 있고, 같은 화면의 탭이 나가는 길이다(얼어붙는 화면 안의 링크).
       {
-        const { context, page, state, errors } = await open(viewport, { pathName: `${base}/messages/compose` });
+        await fixture.harness.database.query("UPDATE events SET payload=jsonb_set(payload,'{features}',(payload->'features') || '[\"stamp\"]'::jsonb) WHERE id=$1", [fixture.eventId]);
+        const { context, page, state, errors } = await open(viewport, { pathName: `${base}/booths/goal` });
         const dialogs = [];
         let answer = 'dismiss';
         page.on('dialog', async (dialog) => { dialogs.push(dialog.message()); if (answer === 'accept') await dialog.accept(); else await dialog.dismiss(); });
-        const field = page.locator('main textarea').first();
-        await field.waitFor({ state: 'visible', timeout: 20000 });
-        await field.click(); await field.type('초안 확인');
+        const field = page.getByLabel('처음에 주는 이용권', { exact: true });
+        await field.fill('7');
         const draftValue = await field.inputValue();
-        // Desktop leaves by the screen's own back link (inside the screen that freezes); the phone hides it and leaves by the menu.
-        const leave = () => label === 'desktop' ? page.locator(`main a[href="${base}/messages"]`).first() : menuLink(page, label, `${base}/participants`);
+        // Desktop leaves by a tab of the screen that freezes; the phone leaves by the menu.
+        const leave = () => label === 'desktop' ? page.locator(`main a[href="${base}/booths"]`).first() : menuLink(page, label, base);
         await (await leave()).click();
         await page.waitForTimeout(300);
         check(`${label}: declining the leave keeps the screen editable and the draft untouched`,
-          dialogs.length === 1 && page.url().endsWith('/messages/compose') && await page.locator('.console-route-content[inert]').count() === 0 &&
+          dialogs.length === 1 && page.url().endsWith('/booths/goal') && await page.locator('.console-route-content[inert]').count() === 0 &&
           (await field.inputValue()) === draftValue);
-        await field.type('1');
+        await field.press('End'); await field.type('1');
         check(`${label}: ...and typing still works after declining`, (await field.inputValue()) === `${draftValue}1`);
         answer = 'accept';
         state.delay = DELAY + 600;
         await (await leave()).click();
         await page.waitForTimeout(500);
         const frozen = await page.evaluate(() => {
-          const input = document.querySelector('main textarea');
+          const input = document.querySelector('[data-goal-form] input');
           return { inert: document.querySelector('.console-route-content')?.hasAttribute('inert') === true, fieldFrozen: Boolean(input?.closest('[inert]')), value: input?.value };
         });
         check(`${label}: after a confirmed leave the screen being left is frozen, with its draft unchanged, while the move is slow`,
-          dialogs.length === 2 && frozen.inert && frozen.fieldFrozen && page.url().endsWith('/messages/compose'));
+          dialogs.length === 2 && frozen.inert && frozen.fieldFrozen && page.url().endsWith('/booths/goal'));
         await page.keyboard.type('99');
-        check(`${label}: typing during the freeze reaches nothing`, (await page.evaluate(() => document.querySelector('main textarea')?.value)) === frozen.value);
+        check(`${label}: typing during the freeze reaches nothing`, (await page.evaluate(() => document.querySelector('[data-goal-form] input')?.value)) === frozen.value);
         await page.screenshot({ path: path.join(out, `frozen-${label}.png`) });
-        const other = await menuLink(page, label, label === 'desktop' ? `${base}/participants` : `${base}/messages`);
+        const other = await menuLink(page, label, `${base}/messages`);
         await other.click();
         await page.waitForTimeout(200);
         check(`${label}: a link pressed during the freeze is the newer target and asks nothing more`, dialogs.length === 2);
-        await page.waitForURL((url) => !url.pathname.endsWith('/compose'), { timeout: 25000 });
+        await page.waitForURL((url) => !url.pathname.endsWith('/goal'), { timeout: 25000 });
         await page.waitForTimeout(800);
         check(`${label}: once the address has changed the new screen is live (not frozen)`, await page.locator('.console-route-content[inert]').count() === 0);
         check(`${label}: no page errors during the draft checks`, errors.length === 0);

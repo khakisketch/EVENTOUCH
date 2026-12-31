@@ -3,6 +3,7 @@
 // 보관하고, 행사 날짜가 바뀌면 제공자에게 넘어간 적 없는 예약만 규칙대로 다시 계산한다.
 const { test: nodeTest } = require('node:test');
 const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
+const { EVENT, loadWebModule } = require('./helpers/web-module.cjs');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { anchorInstant, followEventDate, normalizeScheduleAnchor } = require('../server/message-schedule-anchor');
@@ -102,12 +103,15 @@ dbTest('campaign stores its rule, rejects a stale one, and event date changes ca
   } finally { await h.close(); }
 });
 
-nodeTest('composer sends the rule only for event-relative choices and settings reports what moved', () => {
-  const fs = require('node:fs');
-  const messages = readMessageWorkspaceSource();
-  const settings = fs.readFileSync('apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx', 'utf8');
-  assert.match(messages, /scheduled && effectiveScheduleChoice === "EVENT"\) payload\.scheduleAnchor/u);
-  assert.match(messages, /campaign\.scheduleFollow === "CANCELLED_PAST" && campaign\.status === "CANCELLED"/u);
-  assert.match(settings, /response\?\.scheduleFollow/u);
-  assert.match(settings, /행사 기준 메시지 예약:/u);
+nodeTest('a reservation the date change moved or cancelled says so, on its own row and in the settings', () => {
+  // 규칙을 함께 보내는 것은 web-message-send-server가 실제 처리에 넣어 확인한다.
+  const { parseCampaign } = loadWebModule(`${EVENT}/messages/shared/message-model.ts`);
+  const { sentStory, sentNotes } = loadWebModule(`${EVENT}/messages/shared/sent-model.ts`);
+  const record = (status, outcome) => parseCampaign({ id: 'm1', title: '전날 안내', body: '안내', channel: 'SMS', status, scheduled: new Date(Date.now() + 86400000).toISOString(), scheduleMode: 'AUTO', recipientIds: ['p1'], deliveries: [], scheduleFollow: { outcome } });
+  const words = (campaign) => JSON.stringify([sentStory(campaign, { nowMs: Date.now(), blocked: undefined, autoReady: true, everyone: new Set(), editable: true }), sentNotes(campaign, { nowMs: Date.now(), blocked: undefined, reloadable: true })]);
+  assert.match(words(record('CANCELLED', 'CANCELLED_PAST')), /행사 날짜가 바뀌면서 보낼 시각이 이미 지나, 보내지 않고 취소했습니다/u);
+  assert.match(words(record('SCHEDULED', 'MOVED')), /행사 날짜가 바뀌어 보낼 때도 함께 옮겼습니다/u);
+  const { dateFollowLines } = loadWebModule(`${EVENT}/settings/setup-model.ts`);
+  assert.deepEqual(dateFollowLines({ scheduleFollow: { moved: 2, cancelled: 1 } }), ['문자·알림톡 예약 2건을 새 날짜에 맞춰 옮겼습니다.', '예약 1건은 새 시각이 이미 지나서 취소했습니다.']);
+  assert.deepEqual(dateFollowLines({ scheduleFollow: { moved: 0, cancelled: 0 } }), []);
 });

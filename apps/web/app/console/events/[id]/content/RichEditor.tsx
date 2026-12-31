@@ -7,13 +7,13 @@
 // uploaded event file referenced as ![alt](file:<id>); it is never a URL, a
 // data URI or raw HTML, and the server re-checks every reference on save.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import { Markdown } from "@tiptap/markdown";
-import { Selection } from "@tiptap/pm/state";
+import { NodeSelection, Selection } from "@tiptap/pm/state";
 import { safeHref } from "../../../../../lib/rich-text";
 import { fitImage } from "../../../../../lib/image-fit";
 import styles from "./rich-editor.module.css";
@@ -31,10 +31,16 @@ type Props = {
   value: string;
   onChange: (markdown: string) => void;
   disabled?: boolean;
+  /** 이 칸이 화면의 전부일 때: 열리면 바로 쓸 수 있다. */
+  autoFocus?: boolean;
   /** Resolves an uploaded file id to a URL this operator can fetch. */
   imageSrc: (fileId: string) => string;
   /** Uploads a picture and returns its stored file id; throws a user-facing Error. */
   uploadImage: (file: File) => Promise<{ fileId: string; name: string }>;
+  /** 사진을 줄이고 올리는 동안 true. 그사이 창을 넘기면 사진이 빠진 글이 저장된다. */
+  onBusy?: (busy: boolean) => void;
+  /** 이 칸 밖의 버튼이 커서 자리에 글자를 넣는 길. 칸이 준비되기 전에는 비어 있다. */
+  insert?: RefObject<((words: string) => void) | null>;
 };
 
 function ToolIcon({ name }: { name: "bold" | "italic" | "bullets" | "numbers" | "link" | "image" }) {
@@ -53,7 +59,7 @@ function ToolIcon({ name }: { name: "bold" | "italic" | "bullets" | "numbers" | 
   );
 }
 
-export default function RichEditor({ id, labelledBy, describedBy, invalid, value, onChange, disabled = false, imageSrc, uploadImage }: Props) {
+export default function RichEditor({ id, labelledBy, describedBy, invalid, value, onChange, disabled = false, autoFocus = false, imageSrc, uploadImage, onBusy, insert }: Props) {
   const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -73,6 +79,7 @@ export default function RichEditor({ id, labelledBy, describedBy, invalid, value
     if (!editor || !files.length) return;
     setProblem(null);
     setUploading(true);
+    onBusy?.(true);
     try {
       for (const original of files) {
         let placed = 0;
@@ -93,6 +100,7 @@ export default function RichEditor({ id, labelledBy, describedBy, invalid, value
       setProblem(error instanceof Error ? error.message : "이미지를 올리지 못했습니다.");
     } finally {
       setUploading(false);
+      onBusy?.(false);
     }
   }
   const addImagesRef = useRef(addImages);
@@ -100,6 +108,8 @@ export default function RichEditor({ id, labelledBy, describedBy, invalid, value
 
   const editor = useEditor({
     immediatelyRender: false,
+    // 글 상자는 화면보다 조금 늦게 만들어진다: 만들어지는 때에 글 끝에 커서를 둔다.
+    autofocus: autoFocus ? "end" : false,
     editable: !disabled,
     extensions: [
       StarterKit.configure({
@@ -171,6 +181,16 @@ export default function RichEditor({ id, labelledBy, describedBy, invalid, value
     editor.commands.setContent(value, { contentType: "markdown", emitUpdate: false });
   }, [editor, value]);
   useEffect(() => { editor?.setEditable(!disabled); }, [editor, disabled]);
+  useEffect(() => {
+    if (!insert || !editor) return;
+    insert.current = (words) => {
+      const { selection, storedMarks } = editor.state;
+      // 고른 글은 바꾸고, 고른 사진은 지우지 않고 그 뒤에 넣는다. 굵게 쓰던 중이면 굵게 들어간다.
+      const at = selection instanceof NodeSelection ? selection.to : { from: selection.from, to: selection.to };
+      editor.chain().focus().insertContentAt(at, { type: "text", text: words, marks: (storedMarks ?? selection.$from.marks()).map((mark) => mark.toJSON()) }).run();
+    };
+    return () => { insert.current = null; };
+  }, [editor, insert]);
 
   if (!editor) return <div className={styles.shell} aria-busy="true"><div className={styles.toolbar} /><div className={styles.surface} /></div>;
 

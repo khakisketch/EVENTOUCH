@@ -5,12 +5,11 @@ import ValidatedForm from "../../ui/ValidatedForm";
 
 
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import ProductLink from "../../ui/ProductLink";
 import { buildStaffAssignHandoffHref, sortTeamEventsForAssign, teamEventOptionLabel } from "../console-handoff";
 import { loginHrefForLocation } from "../../auth-redirect";
 import ConsoleConfirm from "../console-ui/ConsoleConfirm";
-import { ChevronRightIcon, CopyIcon, PlusIcon } from "../console-ui/ConsoleIcons";
+import { ChevronRightIcon, PlusIcon } from "../console-ui/ConsoleIcons";
 import ConsoleEmptyState from "../console-ui/ConsoleEmptyState";
 import CountTabs from "../console-ui/CountTabs";
 import StatusPill from "../console-ui/StatusPill";
@@ -26,10 +25,11 @@ import ConsoleStatePanel from "../console-ui/ConsoleStatePanel";
 import { UNCONFIRMED_WRITE_CLOSE_MESSAGE, useConsoleDraftGuard } from "../console-draft-guard";
 import consoleUiStyles from "../console-ui/console-ui.module.css";
 import teamStyles from "./team.module.css";
+import InviteSteps from "./InviteSteps";
 import OperationsPanels from "./OperationsPanels";
 import { consoleFetch, invalidateConsoleReads } from "../../../lib/console-api";
-import { roParticle } from "../../../lib/korean-particle";
-import { acknowledgeOperatorReceipt, confirmsInvitation, getOperatorContextSnapshot, isOrganizationContextBlock, noteCommittedOperatorRoleChange, operatorFetch, refreshOperatorContext } from "../../../lib/operator-context";
+import { roParticle } from "../../../lib/korean-particle.cjs";
+import { acknowledgeOperatorReceipt, getOperatorContextSnapshot, isOrganizationContextBlock, noteCommittedOperatorRoleChange, operatorFetch, refreshOperatorContext } from "../../../lib/operator-context";
 import { forgetOperatorReceipt } from "../../../lib/operator-receipts";
 import { useOrganizationReceipts } from "../../../lib/use-organization-receipts";
 import { EVENT_WRITE_SCOPES, getEventWriteGrants } from "../../../lib/event-capabilities";
@@ -127,15 +127,6 @@ function formatInviteExpiry(value: string): string {
   } catch {
     return value;
   }
-}
-
-// Warn copy shared by the invite-open replace and the issued-link close:
-// the bearer is once-shown, so dropping it is unrecoverable.
-const ISSUED_LINK_LOSS_MESSAGE = "발급된 초대 링크는 한 번만 표시됩니다. 지금 닫으면 링크를 다시 확인할 수 없습니다. 계속할까요?";
-
-function confirmLines(message: string): ReactNode {
-  const parts = message.split("\n");
-  return parts.flatMap((line, index) => (index === 0 ? [line] : [<br key={index} />, line]));
 }
 
 // Long audit-style addresses (audit-owner-…@example.test) must not snap
@@ -241,7 +232,6 @@ export default function TeamWorkspace() {
   }
   const [resetTarget, setResetTarget] = useState<Account | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [issuedInvite, setIssuedInvite] = useState<{ name: string; link: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const organizationReceipts = useOrganizationReceipts();
   const hasUnconfirmedInvite = organizationReceipts.some((item) => item.command === "invitation.create");
@@ -251,12 +241,6 @@ export default function TeamWorkspace() {
     if (hadUnconfirmedInvite.current && !hasUnconfirmedInvite) reloadDirectory();
     hadUnconfirmedInvite.current = hasUnconfirmedInvite;
   }, [hasUnconfirmedInvite]);
-  // One in-place confirm for dropping the once-shown bearer link: opening a
-  // new invite ("replace") or closing the issued block ("close") while it is
-  // unresolved first states the loss where the link lives. The dialog
-  // dismissal gates (ResetDialog/InviteDialog canClose) keep their own
-  // contract and are untouched.
-  const [inviteLossPending, setInviteLossPending] = useState<"replace" | "close" | null>(null);
   // The member drawer (account id, one at a time) and the invitation drawer.
   // The role panel inside the member drawer owns its draft/confirm/retry
   // lifecycle; the drawer only asks it before closing. Choosing an event for a
@@ -264,8 +248,6 @@ export default function TeamWorkspace() {
   const [memberId, setMemberId] = useState<string | null>(null);
   const [inviteViewId, setInviteViewId] = useState<string | null>(null);
   const roleEditorRef = useRef<RoleEditorHandle>(null);
-  // Which tab is showing: the docked member drawer hides with its tab instead of unmounting, so a draft or a frozen request survives a tab switch.
-  const [activeTab, setActiveTab] = useState("team-members");
   const [peopleFilter, setPeopleFilter] = useState<PeopleFilter>("all");
   // Account actions (disable/reactivate) and invitation revoke report here; a
   // frozen request keeps its drawer open, an unknown one asks before closing.
@@ -295,8 +277,7 @@ export default function TeamWorkspace() {
     else finishCloseMember();
   }
 
-  // The drawer is docked beside the list on wide screens, so another row can be
-  // chosen while it is open: that goes through the same role-panel gate.
+  // Choosing another member while one is open goes through the same role-panel gate.
   function requestSwitchMember(nextId: string): void {
     if (nextId === memberId) return;
     if (memberId === null) { setMemberId(nextId); return; }
@@ -312,40 +293,10 @@ export default function TeamWorkspace() {
     return true;
   }
 
-  // Only the issued once-shown bearer link guards navigation at the parent
-  // level: losing it loses the link. Open reset/invite forms register their
-  // own field-diff guards inside ResetDialog/InviteDialog (pristine opens
-  // are not dirty). The member list itself is never dirty.
-  useConsoleDraftGuard(
-    issuedInvite !== null,
-    "발급된 초대 링크는 한 번만 표시됩니다. 떠나면 링크를 다시 확인할 수 없습니다."
-  );
-
-  // The issued link is once-shown and never re-fetched: opening a new invite
-  // or closing the block while it is unresolved asks first. The toolbar and
-  // the block close below both consult these predicates.
   function requestInviteOpen(): void {
     if (hasUnconfirmedInvite) return;
     setNotice(null);
-    if (issuedInvite !== null) {
-      setInviteLossPending("replace");
-      return;
-    }
     setInviteOpen(true);
-  }
-
-  function requestCloseIssued(): void {
-    if (issuedInvite === null) return;
-    setInviteLossPending("close");
-  }
-
-  function confirmInviteLoss(): void {
-    // The pending slot only renders while the issued link exists, so the
-    // bearer being confirmed away is always the current one.
-    const pending = inviteLossPending;
-    setInviteLossPending(null);
-    setIssuedInvite(null);
-    if (pending === "replace") setInviteOpen(true);
   }
 
   useEffect(() => {
@@ -532,7 +483,7 @@ export default function TeamWorkspace() {
   return (
     <ConsolePage
       pageId="team"
-      titleSwitch={<ConsoleWorkTabs ariaLabel="팀·권한 화면"><ConsoleSectionNav mode="tabs" variant="switch" label="팀·권한 작업" items={tabItems} initialId="team-members" onNavigate={setActiveTab} /></ConsoleWorkTabs>}
+      titleSwitch={<ConsoleWorkTabs ariaLabel="팀·권한 화면"><ConsoleSectionNav mode="tabs" variant="switch" label="팀·권한 작업" items={tabItems} initialId="team-members" /></ConsoleWorkTabs>}
       headerActions={
         state.isOwner ? (
           <ProductButton
@@ -567,49 +518,8 @@ export default function TeamWorkspace() {
         </>
       }
     >
-      {/* Issued once-shown bearer lives next to the invite action and the
-          pending queue — not after the long activity panel — so the operator
-          sees it without scrolling. Still once-shown: never re-fetched or
-          re-shown from the server; reloads only refresh the queue below.
-          Closing/replacing while unresolved asks first (see
-          requestInviteOpen/requestCloseIssued). */}
-      {issuedInvite ? (
-        <ConsoleSection headingId="issued-invite" title="발급된 초대 링크" surface="panel" width="full">
-          <p role="status">초대 링크는 지금 한 번만 표시됩니다. 복사해서 전달하세요.</p>
-          <p><code>{issuedInvite.link}</code></p>
-          <ConsoleFormActions>
-            <ProductButton
-              type="button"
-              className="button button-secondary"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(issuedInvite.link);
-                  setNotice("초대 링크를 복사했습니다.");
-                } catch {
-                  setNotice("복사에 실패했습니다. 링크를 직접 선택해 복사하세요.");
-                }
-              }} icon={<CopyIcon />}
-            >
-
-              링크 복사
-            </ProductButton>
-            <ProductButton type="button" variant="ghost" onClick={requestCloseIssued}>
-              닫기
-            </ProductButton>
-          </ConsoleFormActions>
-          {inviteLossPending ? (
-            <ConsoleConfirm
-              summary={confirmLines(ISSUED_LINK_LOSS_MESSAGE)}
-              confirmLabel={inviteLossPending === "replace" ? "새 초대 열기" : "닫는다"}
-              onConfirm={confirmInviteLoss}
-              onCancel={() => setInviteLossPending(null)}
-            />
-          ) : null}
-        </ConsoleSection>
-      ) : null}
       <fieldset className={teamStyles.teamFields} disabled={refreshState !== "idle"}>
       <div className={teamStyles.teamFieldsContent}>
-      <div className={teamStyles.memberLayout} data-open={memberRow && state.canManageTeam ? "" : undefined}>
       <ConsoleSection headingId="team-members" title="구성원" surface="plain" width="full" className={teamStyles.hiddenHead}>
         {showPeopleTabs ? (
           <CountTabs
@@ -621,7 +531,7 @@ export default function TeamWorkspace() {
           />
         ) : null}
         {showPeopleTabs && peopleFilter === "all" && otherRoleCount > 0 ? (
-          <p className={teamStyles.peopleTabsNote} data-people-total-note>전체 {state.accounts.length}명에는 위 역할 칩에 없는 계정 {otherRoleCount}명이 포함돼 있습니다.</p>
+          <p className={teamStyles.peopleTabsNote} data-people-total-note>전체 {state.accounts.length}명에는 현장 스태프 {otherRoleCount}명이 들어 있습니다.</p>
         ) : null}
         {showInvites && state.invitations.length ? (
           <ConsoleSection headingId="pending-invites" title="대기 중인 초대" surface="plain" width="full">
@@ -728,18 +638,11 @@ export default function TeamWorkspace() {
         )}
       </ConsoleSection>
       {memberRow && state.canManageTeam ? (
-        <div className={teamStyles.dockSlot} hidden={activeTab !== "team-members"}>
         <ConsoleDialog
           title={memberRow.name}
-          presentation="inspector"
           description={<SafeContact value={memberRow.email} />}
           onClose={() => setMemberId(null)}
           canClose={() => { requestCloseMember(); return false; }}
-          footer={
-            <ConsoleFormActions>
-              <ProductButton type="button" variant="ghost" onClick={() => requestCloseMember()}>닫기</ProductButton>
-            </ConsoleFormActions>
-          }
         >
           <div className={teamStyles.drawerBody} role="group" aria-label="상세 내용" tabIndex={0}>
             {memberRow.sharedAccount ? (
@@ -819,9 +722,7 @@ export default function TeamWorkspace() {
             </section>
           </div>
         </ConsoleDialog>
-        </div>
       ) : null}
-      </div>
       {state.isOwner ? (
         <EventPermissionEditor
           events={state.events}
@@ -839,15 +740,9 @@ export default function TeamWorkspace() {
       {inviteRow && state.isOwner ? (
         <ConsoleDialog
           title={inviteRow.name}
-          presentation="drawer"
           description={<SafeContact value={inviteRow.email} />}
           onClose={() => setInviteViewId(null)}
           canClose={requestCloseInvite}
-          footer={
-            <ConsoleFormActions>
-              <ProductButton type="button" variant="ghost" onClick={() => { if (requestCloseInvite()) setInviteViewId(null); }}>닫기</ProductButton>
-            </ConsoleFormActions>
-          }
         >
           <div className={teamStyles.drawerBody} role="group" aria-label="상세 내용" tabIndex={0}>
             <dl className={teamStyles.viewFacts}>
@@ -859,6 +754,7 @@ export default function TeamWorkspace() {
             <div className={teamStyles.accountActions}>
               <RevokeInviteButton
                 invitationId={inviteRow.id}
+                name={inviteRow.name}
                 onUnsettled={(next) => { inviteActionRef.current = next; }}
                 onDone={() => {
                   setInviteViewId(null);
@@ -883,25 +779,19 @@ export default function TeamWorkspace() {
           }}
         />
       ) : null}
+      </div>
+      </fieldset>
+      {/* 목록을 새로 읽는 동안에도 초대 링크는 복사할 수 있어야 한다: 잠기는 칸 밖에 둔다. */}
       {inviteOpen && state.kind === "ready" ? (
-        <InviteDialog
+        <InviteSteps
           events={state.events}
           onClose={() => setInviteOpen(false)}
-          onPreviouslyIssued={() => {
-            setInviteOpen(false);
-            setNotice("초대 발급이 반영되었습니다. 링크는 다시 볼 수 없으므로 대기 초대를 확인하고 필요하면 철회 후 다시 발급하세요.");
-            reloadDirectory();
-          }}
-          onDone={(issued) => {
-            setInviteOpen(false);
-            setIssuedInvite(issued);
-            setNotice(`${issued.name}님을 초대했습니다. 아래 링크를 전달하세요.`);
+          onInvited={(name) => {
+            setNotice(`${name}님을 초대했습니다.`);
             reloadDirectory();
           }}
         />
       ) : null}
-      </div>
-      </fieldset>
     </ConsolePage>
   );
 }
@@ -933,7 +823,7 @@ function StaffAssignmentPanel({
   return (
     <div className={teamStyles.assignPanel} id={`staff-assign-panel-${accountId}`}>
       <p className={teamStyles.assignLead}>
-        {accountName}님의 데스크·부스 배정은 행사별 체크In/Out 펄스 설정에서 지정합니다.
+        {accountName}님의 데스크·부스 배정은 행사별 입장·퇴장 설정에서 지정합니다.
         {events.length === 1
           ? " 배정할 행사가 하나뿐이라 미리 선택했습니다."
           : " 배정할 행사를 선택하세요."}
@@ -961,7 +851,7 @@ function StaffAssignmentPanel({
             className={teamStyles.assignLink}
             href={buildStaffAssignHandoffHref(chosen.id, accountId)}
           >
-            {chosen.name} 체크In/Out 펄스 · 스태프 배정으로 이동
+            {chosen.name} 입장·퇴장 · 스태프 배정으로 이동
           </ProductLink>
         </p>
       ) : events.length ? (
@@ -1188,14 +1078,14 @@ function EventPermissionEditor({
 
   const editingAccount = editingId ? managerAccounts.find((account) => account.id === editingId) ?? null : null;
   const SCOPE_GROUPS: { label: string; scopes: string[] }[] = [
-    { label: "참가자·화면", scopes: ["participants", "page"] },
-    { label: "프로그램·현장", scopes: ["programs", "onsite", "booth"] },
-    { label: "메시지·결과·설정", scopes: ["messages", "results", "settings"] },
+    { label: "참가자와 화면", scopes: ["participants", "page"] },
+    { label: "이벤트와 현장", scopes: ["programs", "onsite", "booth"] },
+    { label: "문자, 결과, 설정", scopes: ["messages", "results", "settings"] },
   ];
   const draftLevel = customOpen ? "custom" : grantLevel(draft);
   const levelOptions: { level: "all" | "nosettings" | "readonly"; name: string; note: string; filled: number }[] = [
     { level: "all", name: "전체", note: "이 행사의 모든 것을 바꿀 수 있습니다", filled: WRITE_SCOPE_IDS.length },
-    { level: "nosettings", name: "설정 제외", note: "행사 설정(정보·기능·진행 단계)을 제외한 모든 것을 바꿀 수 있습니다", filled: NO_SETTINGS_SCOPES.length },
+    { level: "nosettings", name: "설정 제외", note: "행사 이름·날짜, 문의처, 진행 단계만 빼고 모두 바꿀 수 있습니다", filled: NO_SETTINGS_SCOPES.length },
     { level: "readonly", name: "읽기 전용", note: "볼 수만 있습니다", filled: 0 },
   ];
 
@@ -1267,7 +1157,6 @@ function EventPermissionEditor({
       {editingAccount && chosen ? (
         <ConsoleDialog
           title={`${editingAccount.name} · 쓰기 권한`}
-          presentation="drawer"
           description={chosen.name}
           onClose={closeEditor}
           busy={busy}
@@ -1494,22 +1383,20 @@ function OrgMembershipDisableButton({
   }
   return (
     <>
-      {!confirming ? (
-        <ProductButton type="button" className="button button-danger" disabled={frozen} onClick={open}>
-          {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 사용 중지"}
-        </ProductButton>
-      ) : null}
+      <ProductButton type="button" className="button button-danger" disabled={frozen} onClick={open}>
+        {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 사용 중지"}
+      </ProductButton>
       {confirming ? (
         <ConsoleConfirm
-          summary={confirmLines(`${account.name}님을 이 조직에서 사용 중지할까요?\n\n역할은 바뀌지 않으며, 다른 조직의 소속과 로그인에는 영향이 없습니다.`)}
-          confirmLabel={retryable ? "같은 요청으로 다시 시도" : "사용 중지한다"}
+          summary={`${account.name}님을 이 조직에서 사용 중지할까요? 역할은 그대로이고, 다른 조직의 소속과 로그인도 그대로입니다.`}
+          confirmLabel={retryable ? "같은 요청으로 다시 시도" : "사용 중지"}
           tone="danger"
           busy={busy}
+          error={failure}
           onConfirm={() => void run()}
           onCancel={cancel}
         />
       ) : null}
-      {failure && confirming ? <ConsoleFeedback kind="error">{failure}</ConsoleFeedback> : null}
     </>
   );
 }
@@ -1667,21 +1554,19 @@ function OrgMembershipReactivateButton({
   }
   return (
     <>
-      {!confirming ? (
-        <ProductButton type="button" className="button button-secondary" disabled={frozen} onClick={open}>
-          {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 다시 활성화"}
-        </ProductButton>
-      ) : null}
+      <ProductButton type="button" className="button button-secondary" disabled={frozen} onClick={open}>
+        {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 다시 활성화"}
+      </ProductButton>
       {confirming ? (
         <ConsoleConfirm
-          summary={confirmLines(`${account.name}님을 이 조직에서 다시 활성화할까요?\n\n역할은 바뀌지 않으며, 이 조직에만 적용됩니다. 다른 조직·로그인·비밀번호에는 영향이 없습니다.`)}
-          confirmLabel={retryable ? "같은 요청으로 다시 시도" : "다시 활성화한다"}
+          summary={`${account.name}님을 이 조직에서 다시 활성화할까요? 역할은 그대로이고 이 조직에만 적용됩니다. 다른 조직과 로그인, 비밀번호는 그대로입니다.`}
+          confirmLabel={retryable ? "같은 요청으로 다시 시도" : "다시 활성화"}
           busy={busy}
+          error={failure}
           onConfirm={() => void run()}
           onCancel={cancel}
         />
       ) : null}
-      {failure && confirming ? <ConsoleFeedback kind="error">{failure}</ConsoleFeedback> : null}
     </>
   );
 }
@@ -1974,25 +1859,26 @@ const OrgRoleEditorPanel = forwardRef<RoleEditorHandle, {
           disabled={busy || (!roleChanged && !retryable)}
           onClick={requestConfirm}
         >
-          {retryable ? "같은 요청으로 다시 시도" : "변경 확인"}
+          {retryable ? "같은 요청으로 다시 시도" : "역할 바꾸기"}
         </ProductButton>
       </ConsoleFormActions>
       {confirming ? (
         <ConsoleConfirm
-          summary={confirmLines(`${account.name}님의 조직 역할을 ‘${roleLabel(account.role)}’에서 ‘${roleLabel(roleDraft)}’${roParticle(roleLabel(roleDraft))} 바꿉니다.\n\n이 조직(${orgName || orgId})에만 적용되며, 다른 조직·로그인·비밀번호에는 영향이 없습니다.${isSelf ? `\n본인 계정입니다. 계속하면 이 화면의 권한도 함께 바뀝니다.${confirmForeignRef.current > 0 ? ` 현재 진행 중이거나 결과 미확인인 작업 ${confirmForeignRef.current}건이 있습니다.` : ""}` : ""}`)}
-          confirmLabel={retryable ? "같은 요청으로 다시 시도" : "역할을 바꾼다"}
+          question={`${account.name}님의 역할을 ‘${roleLabel(roleDraft)}’${roParticle(roleLabel(roleDraft))} 바꿀까요?`}
+          summary={`지금 역할은 ‘${roleLabel(account.role)}’입니다. 이 조직(${orgName || orgId})에만 적용되고, 다른 조직과 로그인, 비밀번호는 그대로입니다.${isSelf ? ` 본인 계정이라 이 화면에서 할 수 있는 일도 함께 바뀝니다.${confirmForeignRef.current > 0 ? ` 아직 끝나지 않았거나 결과를 확인하지 못한 작업이 ${confirmForeignRef.current}건 있습니다.` : ""}` : ""}`}
+          confirmLabel={retryable ? "같은 요청으로 다시 시도" : "역할 바꾸기"}
           busy={busy}
+          error={failure}
           onConfirm={() => void run()}
           onCancel={cancelConfirm}
         />
       ) : null}
-      {failure && confirming ? <ConsoleFeedback kind="error">{failure}</ConsoleFeedback> : null}
       {switchTarget ? (
         <ConsoleConfirm
-          summary={confirmLines(`${account.name}님의 저장하지 않은 역할 선택이 사라집니다. 계속할까요?`)}
-          confirmLabel={switchTarget.id === null ? "선택을 버리고 닫기" : "선택을 버리고 이동"}
-          cancelLabel="계속 편집"
-          tone="danger"
+          question={switchTarget.id === null ? "역할을 바꾸지 않고 닫을까요?" : "역할을 바꾸지 않고 넘어갈까요?"}
+          summary={`${account.name}님에게 고른 역할은 저장되지 않습니다.`}
+          confirmLabel={switchTarget.id === null ? "저장하지 않고 닫기" : "저장하지 않고 넘어가기"}
+          cancelLabel="계속 고치기"
           onConfirm={() => {
             if (submitGateRef.current || frozen || pendingRef.current !== null) return;
             onSwitch(switchTarget.id);
@@ -2178,23 +2064,15 @@ function ResetDialog({
       onClose={onClose}
       busy={submitting || checkingReset}
       canClose={canCloseResetDialog}
-      footer={
+      footer={sharedEffectBlocked ? undefined :
         <ConsoleFormActions>
-          {sharedEffectBlocked ? (
-            <ProductButton type="button" className="button button-secondary" onClick={onClose}>
-              닫기
-            </ProductButton>
-          ) : (
-            <>
-              <ProductButton type="button" className="button button-secondary" onClick={() => { if (canCloseResetDialog()) onClose(); }} disabled={submitting || checkingReset}>
+              <ProductButton type="button" variant="ghost" onClick={() => { if (canCloseResetDialog()) onClose(); }} disabled={submitting || checkingReset}>
                 취소
               </ProductButton>
               {resetUncertain ? <ProductButton type="button" className="button button-secondary" disabled={submitting || checkingReset} onClick={() => void checkResetResult()}>{checkingReset ? "확인 중…" : "서버 처리 확인"}</ProductButton> : null}
               <ProductButton type="submit" form="reset-form" className="button button-primary" disabled={submitting || checkingReset || otherResetReceipt}>
                 {submitting ? "재설정 중입니다" : resetUncertain ? "같은 요청 다시 시도" : "재설정"}
               </ProductButton>
-            </>
-          )}
         </ConsoleFormActions>
       }
     >
@@ -2236,293 +2114,19 @@ function ResetDialog({
     </ConsoleDialog>
   );
 }
-function InviteDialog({
-  events,
-  onClose,
-  onDone,
-  onPreviouslyIssued,
-}: {
-  events: TeamEvent[];
-  onClose: () => void;
-  onDone: (issued: { name: string; link: string }) => void;
-  onPreviouslyIssued: () => void;
-}) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState("MANAGER");
-  const [eventId, setEventId] = useState("");
-  const [failure, setFailure] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [inviteUncertain, setInviteUncertain] = useState(false);
-  const [checkingInvite, setCheckingInvite] = useState(false);
-  const organizationReceipts = useOrganizationReceipts();
-  // Org-wide AGENCY grants confirm in place before anything is sent: the
-  // staged snapshot is what the confirm sends, and inputs stay frozen while
-  // staged so the summary cannot go stale.
-  const [agencyStaged, setAgencyStaged] = useState<{ name: string; email: string; role: string } | null>(null);
-  // One command id per distinct invitation: a lost response must replay the
-  // same request (the server dedupes by id and never double-invites).
-  // Only the server's specific LINK_UNAVAILABLE code proves a replay was
-  // applied. Other errors after response loss cannot erase the first attempt.
-  const pendingInviteRef = useRef<{ fingerprint: string; commandId: string; uncertain: boolean } | null>(null);
-  const otherInviteReceipt = organizationReceipts.some((item) => item.command === "invitation.create" && item.commandId !== pendingInviteRef.current?.commandId);
-  const submitGateRef = useRef(false);
-
-  // True field diff versus opening defaults (role/eventId count, not just
-  // name/email), plus unsettled/pending work. Pristine opens are not dirty.
-  const inviteDirty =
-    name.trim() !== "" || email.trim() !== "" || role !== "MANAGER" || eventId !== "";
-  useConsoleDraftGuard(
-    inviteDirty || pendingInviteRef.current !== null || submitGateRef.current || agencyStaged !== null,
-    pendingInviteRef.current ? UNCONFIRMED_WRITE_CLOSE_MESSAGE : "작성 중인 초대 내용이 사라질 수 있습니다."
-  );
-
-  // Single dismissal predicate: the shared dialog calls canClose ONCE on
-  // Escape/backdrop and then the pure onClose prop below — never two
-  // confirms. Cancel consults the same predicate once.
-  function canCloseInviteDialog(): boolean {
-    if (submitGateRef.current || submitting || checkingInvite) return false;
-    return (!inviteDirty && !pendingInviteRef.current && !agencyStaged) || window.confirm(pendingInviteRef.current ? UNCONFIRMED_WRITE_CLOSE_MESSAGE : DIRTY_CLOSE_MESSAGE);
-  }
-
-  async function onSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    if (submitGateRef.current || submitting || checkingInvite || otherInviteReceipt) return;
-    const payload = {
-      name: name.trim(),
-      email: email.trim(),
-      role,
-      ...(role === "MANAGER" && eventId ? { eventId } : {}),
-    };
-    if (role === "AGENCY" && !inviteUncertain) {
-      // Org-wide grant with no event scope: confirm the target and the
-      // whole-org scope in place before sending anything.
-      setFailure(null);
-      setAgencyStaged({ name: payload.name, email: payload.email, role: payload.role });
-      return;
-    }
-    await sendInvite(payload);
-  }
-
-  async function sendInvite(payload: { name: string; email: string; role: string; eventId?: string }): Promise<void> {
-    if (submitGateRef.current || submitting || checkingInvite || otherInviteReceipt) return;
-    submitGateRef.current = true;
-    setSubmitting(true);
-    setFailure(null);
-    try {
-      const fingerprint = JSON.stringify(payload);
-      if (pendingInviteRef.current?.uncertain && pendingInviteRef.current.fingerprint !== fingerprint) {
-        setFailure("이전 초대 결과를 확인한 뒤 내용을 바꾸세요.");
-        return;
-      }
-      const attempt = pendingInviteRef.current?.fingerprint === fingerprint
-        ? pendingInviteRef.current
-        : { fingerprint, commandId: randomCommandId(), uncertain: false };
-      pendingInviteRef.current = attempt;
-      const commandId = attempt.commandId;
-      const res = await consoleFetch("/api/auth/invitations", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ commandId, ...payload }),
-      });
-      const data = (await res.json().catch(() => null)) as {
-        error?: unknown;
-        code?: unknown;
-        field?: unknown;
-        invitation?: { name?: unknown } | null;
-        token?: unknown;
-      } | null;
-      if (!res.ok || typeof data?.token !== "string" || !confirmsInvitation(payload, data)) {
-        if (res.status === 409 && data?.code === "INVITATION_LINK_UNAVAILABLE") {
-          acknowledgeOperatorReceipt(commandId);
-          forgetOperatorReceipt(commandId);
-          pendingInviteRef.current = null;
-          setInviteUncertain(false);
-          onPreviouslyIssued();
-        } else if (!res.ok && isDefinitiveClientError(res.status) && !attempt.uncertain) {
-          pendingInviteRef.current = null;
-          // Server wording is never rendered: definitive denials get a
-          // fixed, actionable message while the field pin stays server-set.
-          const definitiveMessage =
-            res.status === 403
-                ? "초대할 권한이 없습니다. 조직 소유자에게 요청하세요."
-                : "입력 내용을 확인하세요.";
-          setFailure(definitiveMessage);
-        } else {
-          attempt.uncertain = true;
-          setInviteUncertain(true);
-          setFailure("초대 결과를 확인하지 못했습니다. 서버 처리 확인 또는 같은 요청 다시 시도를 선택하세요.");
-        }
-        return;
-      }
-      pendingInviteRef.current = null;
-      setInviteUncertain(false);
-      const inviteName = typeof data?.invitation?.name === "string" && data.invitation.name
-        ? data.invitation.name
-        : name.trim();
-      const issuedToken = data.token;
-      onDone({
-        name: inviteName,
-        link: `${window.location.origin}/invite/${encodeURIComponent(issuedToken)}`,
-      });
-    } catch (error) {
-      const attempt = pendingInviteRef.current;
-      if (attempt && !attempt.uncertain && isOrganizationContextBlock(error)) {
-        pendingInviteRef.current = null;
-        setFailure("현재 조직을 확인한 뒤 다시 시도하세요.");
-      } else {
-        if (attempt) attempt.uncertain = true;
-        setInviteUncertain(true);
-        setFailure("연결하지 못했습니다. 서버 처리 확인 또는 같은 요청 다시 시도를 선택하세요.");
-      }
-    } finally {
-      submitGateRef.current = false;
-      setSubmitting(false);
-    }
-  }
-
-  async function checkInviteResult() {
-    const attempt = pendingInviteRef.current;
-    if (!attempt?.uncertain || submitting || checkingInvite) return;
-    setCheckingInvite(true);
-    setFailure(null);
-    try {
-      const response = await operatorFetch(`/api/command-receipts/${encodeURIComponent(attempt.commandId)}`, { cache: "no-store" });
-      const data = await response.json().catch(() => null) as { status?: unknown; command?: unknown } | null;
-      if (response.ok && data?.status === "APPLIED" && data.command === "invitation.create") {
-        acknowledgeOperatorReceipt(attempt.commandId);
-        forgetOperatorReceipt(attempt.commandId);
-        pendingInviteRef.current = null;
-        setInviteUncertain(false);
-        onPreviouslyIssued();
-      } else if (response.ok && data?.status === "UNCONFIRMED") {
-        setFailure("아직 초대 발급 여부를 확인할 수 없습니다. 잠시 후 다시 확인하거나 같은 요청을 다시 시도하세요.");
-      } else if (response.status >= 500 || [425, 429].includes(response.status)) setFailure("일시적으로 처리 결과를 확인하지 못했습니다. 잠시 후 다시 확인하세요.");
-      else setFailure("결과를 확인하지 못했습니다. 현재 계정과 조직 권한을 확인하세요.");
-    } catch { setFailure("서버에 연결하지 못했습니다. 초대 요청은 다시 보내지 않았습니다."); }
-    finally { setCheckingInvite(false); }
-  }
-
-  return (
-    <ConsoleDialog
-      title="구성원 초대"
-      titleId="invite-title"
-      description={inviteUncertain ? "결과 확인 전까지 초대 정보를 유지합니다. 초대 링크는 한 번만 표시됩니다." : "초대 링크는 발급 시 한 번만 표시됩니다. 이메일은 발송되지 않으니 링크를 직접 전달하세요. 역할과 적용 범위를 확인한 뒤 초대하세요."}
-      onClose={onClose}
-      busy={submitting || checkingInvite}
-      canClose={canCloseInviteDialog}
-      footer={
-        <ConsoleFormActions>
-          {agencyStaged ? null : (
-            <>
-              <ProductButton type="button" className="button button-secondary" onClick={() => { if (canCloseInviteDialog()) onClose(); }} disabled={submitting || checkingInvite}>
-                취소
-              </ProductButton>
-              {inviteUncertain ? <ProductButton type="button" className="button button-secondary" disabled={submitting || checkingInvite} onClick={() => void checkInviteResult()}>{checkingInvite ? "확인 중…" : "서버 처리 확인"}</ProductButton> : null}
-              <ProductButton type="submit" form="invite-form" className="button button-primary" disabled={submitting || checkingInvite || otherInviteReceipt}>
-                {submitting ? "초대 중입니다" : inviteUncertain ? "같은 요청 다시 시도" : "초대 링크 발급"}
-              </ProductButton>
-            </>
-          )}
-        </ConsoleFormActions>
-      }
-    >
-      <ValidatedForm id="invite-form" className={consoleUiStyles.formStack} onSubmit={onSubmit}>
-        {otherInviteReceipt ? <p role="alert">이전 초대를 먼저 확인하세요. 창을 닫으면 상단에서 서버 처리 여부를 확인할 수 있습니다.</p> : null}
-        <div className={consoleUiStyles.field}>
-          <label htmlFor="invite-name">이름</label>
-          <input
-            id="invite-name"
-            type="text"
-            maxLength={60}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            required
-            disabled={submitting || checkingInvite || inviteUncertain || agencyStaged !== null}
-          />
-        </div>
-        <div className={consoleUiStyles.field}>
-          <label htmlFor="invite-email">이메일</label>
-          <input
-            id="invite-email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-            disabled={submitting || checkingInvite || inviteUncertain || agencyStaged !== null}
-          />
-        </div>
-        <div className={consoleUiStyles.field}>
-          <label htmlFor="invite-role">역할</label>
-          <select
-            id="invite-role"
-            value={role}
-            onChange={(event) => { setRole(event.target.value); setEventId(""); }}
-            disabled={submitting || checkingInvite || inviteUncertain || agencyStaged !== null}
-          >
-            <option value="AGENCY">조직 소유자</option>
-            <option value="MANAGER">조직 구성원</option>
-          </select>
-        </div>
-        {role === "AGENCY" ? (
-          <p className={teamStyles.assignLead} role="note">
-            조직 소유자는 이 조직의 모든 행사·팀·설정을 관리할 수 있습니다. 행사 지정 없이 조직 전체 권한으로 초대됩니다.
-          </p>
-        ) : null}
-        {role === "MANAGER" ? (
-          <p className={teamStyles.assignLead} role="note">
-            조직 구성원은 지정된 행사의 명단·콘텐츠·메시지 등을 운영합니다. 행사별 권한은 초대한 뒤 팀·권한에서 정합니다.
-          </p>
-        ) : null}
-        {role === "MANAGER" ? (
-          <div className={consoleUiStyles.field}>
-            <label htmlFor="invite-event">담당 행사 (선택)</label>
-            <select
-              id="invite-event"
-              value={eventId}
-              onChange={(event) => setEventId(event.target.value)}
-              disabled={submitting || checkingInvite || inviteUncertain || agencyStaged !== null}
-            >
-              <option value="">지정하지 않음</option>
-              {sortTeamEventsForAssign(events).map((item) => (
-                <option key={item.id} value={item.id}>{teamEventOptionLabel(item)}</option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-        {failure ? <ConsoleFeedback kind="error">{failure}</ConsoleFeedback> : null}
-      </ValidatedForm>
-      {agencyStaged ? (
-        <ConsoleConfirm
-          summary={confirmLines(`${agencyStaged.name}(${agencyStaged.email})님을 조직 소유자로 초대합니다.\n\n조직 소유자는 이 조직의 모든 행사·팀·설정을 관리할 수 있으며, 이 초대에는 행사를 지정하지 않았습니다.`)}
-          confirmLabel="초대한다"
-          busy={submitting}
-          onConfirm={() => {
-            const staged = agencyStaged;
-            setAgencyStaged(null);
-            if (staged) void sendInvite({ name: staged.name, email: staged.email, role: staged.role });
-          }}
-          onCancel={() => {
-            if (submitGateRef.current || submitting) return;
-            setAgencyStaged(null);
-            pendingInviteRef.current = null;
-          }}
-        />
-      ) : null}
-    </ConsoleDialog>
-  );
-}
 
 function RevokeInviteButton({
   invitationId,
+  name,
   onDone,
   onUnsettled,
 }: {
   invitationId: string;
+  name: string;
   onDone: () => void;
   onUnsettled?: (state: UnsettledState) => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [retryable, setRetryable] = useState(false);
@@ -2629,11 +2233,22 @@ function RevokeInviteButton({
         type="button"
         className="button button-danger"
         disabled={revoking}
-        onClick={() => void run()}
+        onClick={() => { setFailure(null); setConfirming(true); }}
       >
-        {revoking ? "철회 중입니다" : retryable ? "같은 요청으로 다시 시도" : "초대 철회"}
+        {retryable ? "같은 요청으로 다시 시도" : "초대 철회"}
       </ProductButton>
-      {failure ? <small role="alert" className={teamStyles.inlineAlert}> {failure}</small> : null}
+      {confirming ? (
+        <ConsoleConfirm
+          question={`${name}님의 초대를 철회할까요?`}
+          summary="이미 보낸 링크로는 들어올 수 없게 됩니다. 다시 부르려면 새로 초대하세요."
+          confirmLabel={retryable ? "같은 요청으로 다시 시도" : "초대 철회"}
+          tone="danger"
+          busy={revoking}
+          error={failure}
+          onConfirm={() => void run()}
+          onCancel={() => { if (!revokingRef.current) setConfirming(false); }}
+        />
+      ) : null}
     </span>
   );
 }

@@ -14,7 +14,7 @@ export default function LegacyHashRedirect({ targets }: { targets: Readonly<Reco
   useEffect(() => {
     const target = targets[window.location.hash];
     if (!target) return;
-    // The query goes before the target's own fragment: `/messages/templates?closeReturn=…#auto-notify-heading`.
+    // The query goes before the target's own fragment: `/messages/templates?…#auto-notify-heading`.
     const [path, fragment = ""] = target.split("#");
     const search = window.location.search;
     const joined = path.includes("?") ? `${path}${search ? `&${search.slice(1)}` : ""}` : `${path}${search}`;

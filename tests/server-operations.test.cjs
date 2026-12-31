@@ -429,7 +429,7 @@ test('operator bootstrap explicitly projects legacy desk omissions without chang
   }
   const scanAttempt = await scan(event, person, { actor: 'staff', assignmentId: assignment.id });
   assert.equal(scanAttempt.status, 409);
-  assert.match(scanAttempt.json.error, /데스크 작업/);
+  assert.match(scanAttempt.json.error, /입장인지 퇴장인지 확인하세요/);
   assert.deepEqual(await readWorkspace(event.id), original, 'reads and rejected scan do not rewrite stored workspace');
 
   const expectedDesk = { name: legacy.name, action: null, mode: 'desk', open: true };
@@ -512,7 +512,7 @@ test('starting incomplete desks is rejected for all clients while stopping and l
       assert.equal(result.status, 409, `${id} guarded=${guarded}`);
       assert.equal(result.json.code, 'DESK_INCOMPLETE');
       assert.equal(result.json.field, field);
-      assert.ok(result.json.error.includes(field === 'name' ? '이름' : field === 'action' ? '방향' : '화면'));
+      assert.ok(result.json.error.includes(field === 'name' ? '이름' : field === 'action' ? '입장인지 퇴장인지' : '기기'));
       assert.equal((await readWorkspace(event.id)).desks.find((item) => item.id === id).open, false);
     }
     const stop = await operatorCommand(event.id, 'desk.set-open', { id, open: false });

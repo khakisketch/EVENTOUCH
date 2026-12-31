@@ -8,7 +8,7 @@ import { abandonOperatorAttempt, acknowledgeOperatorReceipt, isOrganizationConte
 import { forgetOperatorReceipt, manageOperatorReceipt, waitForOperatorReceiptIdle } from "../../../../../lib/operator-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
-import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import LeaveConfirm from "../../../console-ui/LeaveConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
@@ -119,8 +119,8 @@ export default function CancellationConflictReview({ eventId, participantId, onR
   }
 
   return <ConsoleDialog title="신청 취소 기록 확인" description="참가자의 실제 의사를 확인한 뒤 기록을 정리합니다." onClose={onClose} canClose={canClose} busy={busy || loading}
-    footer={<ConsoleFormActions><ProductButton type="button" className="button button-secondary" disabled={busy || loading} onClick={() => { if (canClose()) onClose(); }}>닫기</ProductButton>
-      {!pending ? <ProductButton type="button" className="button button-primary" disabled={!snapshot || snapshot.inside !== false || !confirmed || !reason.trim() || busy || dismiss || operator.changed} onClick={() => void submit()}>{busy ? "저장 중…" : "확인 내용 저장"}</ProductButton> : null}</ConsoleFormActions>}>
+    footer={pending ? undefined : <ConsoleFormActions><ProductButton type="button" variant="ghost" disabled={busy || loading} onClick={() => { if (canClose()) onClose(); }}>취소</ProductButton>
+      <ProductButton type="button" className="button button-primary" disabled={!snapshot || snapshot.inside !== false || !confirmed || !reason.trim() || busy || dismiss || operator.changed} onClick={() => void submit()}>{busy ? "저장 중…" : "확인 내용 저장"}</ProductButton></ConsoleFormActions>}>
     <div className={`${uiStyles.formStack} ${styles.reviewBody}`}>
       <p>취소하지 않고 참가하기로 확인된 경우에만 진행하세요. 기존 티켓과 QR은 사용할 수 없으며, 필요하면 확인 후 새 티켓을 발급해 전달해야 합니다.</p>
       <p>확인 사유와 담당자는 운영 활동에 기록됩니다.</p>
@@ -132,7 +132,7 @@ export default function CancellationConflictReview({ eventId, participantId, onR
       {snapshot ? <>
         <section aria-label="확인할 참가자"><h3>확인할 참가자</h3>
           <p><strong>{snapshot.name}</strong> · {snapshot.company || "소속 없음"} · {maskPhone(snapshot.phone)}</p>
-          <p>신청 상태 {statusLabel(snapshot.status)} · {paymentLabel(snapshot.paymentStatus)} · {snapshot.inside === null ? "출입 확인 필요" : snapshot.inside ? "입장 중" : "입장 중 아님"}</p>
+          <p>신청 상태 {statusLabel(snapshot.status)} · {paymentLabel(snapshot.paymentStatus)} · {snapshot.inside === null ? "출입 기록 확인 필요" : snapshot.inside ? "입장 중" : "입장 중 아님"}</p>
           <p>취소 기록이 남아 있어 기존 티켓을 사용할 수 없습니다.</p>
           {snapshot.inside !== false ? <p role="note">출입 상태를 확인하고 입장 중이면 퇴장 기록을 먼저 처리하세요.</p> : null}
         </section>
@@ -142,7 +142,7 @@ export default function CancellationConflictReview({ eventId, participantId, onR
       </> : null}
       {pending ? <section aria-label="처리 결과 확인"><p>처음 확인한 대상과 사유를 유지해 같은 요청을 확인합니다.</p>
         <ProductButton ref={retryRef} type="button" className="button button-primary" disabled={busy || operator.changed} onClick={() => void submit()}>같은 요청 다시 확인</ProductButton></section> : null}
-      {dismiss ? <ConsoleConfirm summary={pending ? "닫은 뒤 처리 결과 확인에서 요청 기록을 확인할 수 있습니다. 참가자 명단도 다시 확인하세요." : "작성한 확인 사유가 사라집니다. 닫을까요?"} confirmLabel="닫기" onConfirm={onClose} onCancel={() => setDismiss(false)} /> : null}
+      {dismiss ? <LeaveConfirm unsure={Boolean(pending)} onLeave={onClose} onStay={() => setDismiss(false)} /> : null}
     </div>
   </ConsoleDialog>;
 }

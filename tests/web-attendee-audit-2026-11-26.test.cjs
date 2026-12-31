@@ -246,13 +246,15 @@ test('approval wording adds no polling and stays off a confirmed ticket', async 
 
 // ---- 4, 5: the application form -------------------------------------------------------
 
+// 신청은 한 화면에 하나씩 묻는다. 신청하면 어떻게 되는지는 첫 질문 밑에서 말한다.
 async function openForm(props) {
   const RegisterForm = screen('register/RegisterForm.tsx');
   const view = await mount(h(RegisterForm, {
-    slug: 'synthetic', fields: [], consentText: '', consentVersion: 1, formVersion: 1, verificationRequired: false,
-    recoveryContact: '02-000-0000', ...props,
+    slug: 'synthetic', eventName: '합성 행사', fields: [{ id: 'name', label: '이름', type: 'text', required: true }, { id: 'phone', label: '연락처', type: 'text', required: true }],
+    consentText: '', consentVersion: 1, formVersion: 1, verificationRequired: false, recoveryContact: '02-000-0000', ...props,
   }));
-  return view.querySelector('.outcomeNote').textContent;
+  assert.equal(view.querySelector('form').getAttribute('data-ask'), 'field:name');
+  return view.querySelector('form').textContent;
 }
 
 test('a fee-gated signup says the organizer confirms the fee and how to reach them', async () => {
@@ -264,12 +266,12 @@ test('a fee-gated signup says the organizer confirms the fee and how to reach th
   assert.match(await openForm({ paymentPending: true, recoveryContact: '' }), /참가비는 주최 측에서 확인합니다\. 행사 주최 측에 문의하세요\./u);
 });
 
-test('approval and waitlist signups say where the result shows; an instant ticket does not', async () => {
-  for (const props of [{ approvalRequired: true }, { waitlist: true }]) {
-    assert.match(await openForm(props), /결과는 신청 후 열리는 내 티켓 화면에서 확인합니다\. 행사에 따라 안내 문자가 오지 않을 수 있습니다\./u);
-  }
+test('the first question says what happens after applying: approval, waiting list or a ticket at once', async () => {
+  assert.match(await openForm({ approvalRequired: true }), /운영자가 승인하면 입장 QR이 표시됩니다\./u);
+  assert.match(await openForm({ waitlist: true }), /정원이 마감되어 대기 명단으로 접수됩니다\./u);
   const instant = await openForm({});
-  assert.doesNotMatch(instant, /안내 문자|참가비/u);
+  assert.match(instant, /신청하면 입장 티켓이 바로 발급됩니다\./u);
+  assert.doesNotMatch(instant, /안내 문자|참가비|승인/u);
 });
 
 // ---- 6: the arrival page --------------------------------------------------------------

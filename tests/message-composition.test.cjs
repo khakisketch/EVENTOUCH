@@ -29,3 +29,9 @@ test('Alimtalk keeps the current approved-binding body and rejects stale or arch
   assert.equal(messageContentIssue(draft, { ...template, archived: true }).field, 'templateId');
   assert.equal(messageContentIssue(draft, { ...template, channel: 'SMS' }).field, 'templateId');
 });
+
+test('only an approved Alimtalk may carry the fields of its own wording', () => {
+  const template = { channel: 'ALIMTALK', body: '{{이름}}님, 준비물 {{준비물}}', archived: false, solapiTemplateId: 'KAFIXTURE_ONLY' };
+  assert.equal(messageContentIssue({ channel: 'ALIMTALK', body: template.body, imageFileId: '' }, template), null);
+  assert.equal(messageContentIssue(plain(template.body)).field, 'body');
+});

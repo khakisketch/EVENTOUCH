@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { randomCommandId } from "../../../../../lib/command-id";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsOperationsCommand } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, waitForOperatorReceiptIdle } from "../../../../../lib/operator-receipts";
@@ -25,10 +26,11 @@ export function useScreensView(eventId: string, open: boolean, polling: boolean)
     const seq = ++reading.current;
     try {
       const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/screens`, { cache: "no-store" });
+      // 더 새로운 읽기에 밀린 답도 끝까지 읽는다. 읽지 않고 버리면 브라우저가 그 요청을 끝나지 않은 것으로 붙들고 있다.
+      const body: unknown = await response.json().catch(() => null);
       if (!active.current || reading.current !== seq) return null;
       if (response.status === 403) { setRead("forbidden"); return null; }
-      const parsed = response.ok ? parseScreensView(await response.json().catch(() => null)) : null;
-      if (!active.current || reading.current !== seq) return null;
+      const parsed = response.ok ? parseScreensView(body) : null;
       if (!parsed) { setRead("error"); return null; }
       setView(parsed);
       setRead("ready");
@@ -47,6 +49,7 @@ export function useScreensView(eventId: string, open: boolean, polling: boolean)
     void reload();
     return subscribeConsoleFreshness(() => { void reload(); });
   }, [open, reload]);
+  useLiveReload(open ? eventId : null, async () => { await reload(); }, { always: true });
   useEffect(() => {
     if (!open || !polling) return;
     const timer = window.setInterval(() => { void reload(); }, SCREENS_POLL_MS);

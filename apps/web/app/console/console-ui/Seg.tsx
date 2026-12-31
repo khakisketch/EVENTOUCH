@@ -6,7 +6,7 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import styles from "./seg.module.css";
 
-export type SegOption<T extends string> = { value: T; name: string; art?: ReactNode; disabled?: boolean };
+export type SegOption<T extends string> = { value: T; name: string; /** 이름 뒤의 작은 말: 고르지 않은 쪽에 할 일이 있을 때(「확인 필요 2」). */ note?: string; art?: ReactNode; disabled?: boolean };
 
 export function arrowMove<T extends string>(event: KeyboardEvent<HTMLElement>, options: Array<SegOption<T>>, value: T, onChange: (value: T) => void) {
   const enabled = options.filter((option) => !option.disabled);
@@ -32,10 +32,11 @@ export function Seg<T extends string>({ label, value, options, onChange, disable
           tabIndex={value === option.value ? 0 : -1}
           disabled={disabled || option.disabled}
           className={styles.segItem}
+          data-seg={option.value}
           onClick={() => onChange(option.value)}
           onKeyDown={(event) => arrowMove(event, options, value, onChange)}
         >
-          {option.name}
+          {option.name}{option.note ? <small>{option.note}</small> : null}
         </button>
       ))}
     </div>

@@ -124,7 +124,7 @@ const SCENARIOS = [
     path: ({ eventId }) => `/console/events/${eventId}`,
     ready: (page) => consoleReady(page, 'overview'),
     targets: [
-      // 2.2 표의 LIVE 주 행동은 현장 접수·입장 하나다(2026-12-14 AF1: 현장 모드는 메뉴에서 빠지고 개요의 「체크In/Out 펄스 열기」가 그 자리다). "지금 할 일"은 그 아래 기록만 한다.
+      // 2.2 표의 LIVE 주 행동은 현장 접수·입장 하나다(2026-12-14 AF1: 현장 모드는 메뉴에서 빠지고 개요의 「입장·퇴장 현황 열기」가 그 자리다). "지금 할 일"은 그 아래 기록만 한다.
       { name: '단계별 주 행동', expect: 'first-screen', locator: (page) => page.locator('[data-console-page="overview"]').getByRole('link', { name: `${menuTitle('operations')} 열기`, exact: true }) },
       { name: '지금 할 일', locator: (page) => page.locator('#event-now-heading') },
     ],

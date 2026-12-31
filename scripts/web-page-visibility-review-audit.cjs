@@ -4,10 +4,23 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const axeSource = require('axe-core').source;
+const jsQR = require('../apps/web/node_modules/jsqr');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openStudioPanel } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, studioReview, atStep, closeStep, pickMenu } = require('./ui-journey-helpers.cjs');
+
+/** 그려진 QR(칸 하나가 「M x y l 1 0 …」인 path)을 실제로 읽는다. */
+function readQrPath(path_) {
+  const cells = [...String(path_).matchAll(/M (\d+) (\d+) l/g)].map((cell) => [Number(cell[1]), Number(cell[2])]);
+  const scale = 4, quiet = 4, side = (Math.max(...cells.flat()) + 1 + quiet * 2) * scale;
+  const pixels = new Uint8ClampedArray(side * side * 4).fill(255);
+  for (const [x, y] of cells) for (let row = 0; row < scale; row += 1) for (let column = 0; column < scale; column += 1) {
+    const at = (((y + quiet) * scale + row) * side + (x + quiet) * scale + column) * 4;
+    pixels[at] = pixels[at + 1] = pixels[at + 2] = 0;
+  }
+  return jsQR(pixels, side, side)?.data ?? null;
+}
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -57,22 +70,20 @@ async function main() {
     await venueFold.locator('summary[data-guide-where]').waitFor();
     if (!await venueFold.evaluate(element => element.open)) await venueFold.locator(':scope > summary').click();
     await attendee.waitForFunction(() => document.querySelector('details#public-venue')?.open === true);
-    const publicProgramDates = async () => attendee.getByRole('region', { name: '일정', exact: true }).locator('h3 time[datetime]').evaluateAll(elements => elements.map(element => element.getAttribute('datetime')));
+    const publicProgramDates = async () => attendee.getByRole('region', { name: '시간표', exact: true }).locator('h3 time[datetime]').evaluateAll(elements => elements.map(element => element.getAttribute('datetime')));
     assert.deepEqual(await publicProgramDates(), ['2027-01-16', '2027-01-17'], 'each program day exposes its actual date in datetime');
     await screen.goto(`${fixture.baseUrl}/screen/${fixture.slug}`, { waitUntil: 'networkidle' });
     await screen.getByText('합성 공지', { exact: true }).waitFor();
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/page`, { waitUntil: 'networkidle' });
-    // Reopened 2026-12-01: the caption under the phone is gone; the explanation survives as the preview stage's tooltip.
-    assert.ok(await page.locator('[title*="미리보기 메뉴는 작동하지 않습니다"]').count(), 'read-only preview controls are explained');
-    assert.equal(await page.getByRole('region', { name: '390×700 홈 디자인 미리보기' }).getByRole('button', { name: '모바일 티켓' }).isDisabled(), true);
-    // Polish 2026-12-02: the design header keeps 초안 저장 and the one primary; 행사 안내 QR sits in the 더 보기 menu at every width.
-    await page.getByRole('button', { name: '더 보기', exact: true }).click();
-    const guideQrItem = page.getByRole('menuitem', { name: '행사 안내 QR', exact: true });
-    assert.equal(await guideQrItem.count(), 1, 'public events offer an attendee guide QR from the page editor');
-    await guideQrItem.click();
-    const guideDialog = page.getByRole('dialog', { name: '행사 안내 QR', exact: true });
-    await guideDialog.waitFor();
-    const guideUrl = await guideDialog.locator('#attendee-guide-public-url').inputValue();
+    // 미리보기의 버튼은 모두 꺼져 있고, 휴대폰 그림에 마우스를 올리면 까닭을 말한다.
+    assert.ok(await page.locator('[title="미리보기의 단추는 작동하지 않습니다."]').count(), 'read-only preview controls are explained');
+    // The preview is a picture of the home: its four menus are drawn and none can be pressed.
+    const drawn = page.getByRole('region', { name: '390×700 홈 디자인 미리보기' });
+    assert.deepEqual([await drawn.locator('[data-home-tile]').count(), await drawn.locator('button[data-home-tile], a[data-home-tile]').count()], [4, 0]);
+    // 자주 쓰지 않는 버튼은 ⋯ 안에 있다: 행사 안내의 링크와 QR도 거기서 연다.
+    await pickMenu(page, '행사 안내 링크와 QR');
+    const guideDialog = await atStep(page, 'guide-link');
+    const guideUrl = (await guideDialog.innerText()).match(/https?:\/\/\S+/)[0];
     const qrAddress = new URL(guideUrl);
     assert.equal(qrAddress.origin, new URL(fixture.baseUrl).origin);
     assert.equal(qrAddress.pathname, `/event/${fixture.slug}`);
@@ -81,31 +92,30 @@ async function main() {
     // The QR is the react-qr-code svg (viewBox 0 0 256 256 and a `d` of module squares), not an icon of the menu or the dialog chrome: pick the svg with the most path data.
     const qrPathOf = (scope) => scope.locator('svg').evaluateAll((svgs) => svgs.map((svg) => svg.querySelector('path:last-of-type')?.getAttribute('d') ?? '').sort((a, b) => b.length - a.length)[0] || null);
     const screenQr = await qrPathOf(guideDialog);
-    assert.ok(screenQr, 'the preview renders a QR');
-    assert.equal(await qrPathOf(page.locator('body > article')), screenQr, 'the same QR is printed on A4');
-    assert.equal(await guideDialog.getByRole('link', { name: '행사 안내 페이지 열기' }).getAttribute('href'), eventUrl);
-    await guideDialog.getByRole('button', { name: '닫기', exact: true }).click();
-    await guideDialog.waitFor({ state: 'hidden' });
+    assert.equal(readQrPath(screenQr), guideUrl, 'the QR in the window opens the address written beside it');
+    assert.equal(readQrPath(await qrPathOf(page.locator('body > article'))), guideUrl, 'the QR printed on A4 opens the same address');
+    const [guidePage] = await Promise.all([operator.waitForEvent('page'), guideDialog.getByRole('button', { name: '행사 안내 열어 보기', exact: true }).click()]);
+    await guidePage.waitForLoadState('domcontentloaded');
+    assert.equal(guidePage.url(), eventUrl, 'the operator can open the same guide');
+    await guidePage.close();
+    await closeStep(page);
     await openStudioPanel(page, 'exposure');
     const dateToggle = page.getByRole('switch', { name: /^(일정 보기|행사 일시 보기)$/ });
-    const programToggle = page.getByRole('switch', { name: /^(프로그램 보기|프로그램 일정 보기)$/ });
+    const programToggle = page.getByRole('switch', { name: '시간표 보기', exact: true });
     const noticeToggle = page.getByRole('switch', { name: '공지 보기', exact: true });
     const venueToggle = page.getByRole('switch', { name: '장소 보기', exact: true });
     const save = async () => {
       await page.getByRole('button', { name: '초안 저장', exact: true }).click();
       await page.getByText('초안을 저장했습니다. 참가자 화면에는 게시 전까지 적용되지 않습니다.', { exact: true }).waitFor();
     };
-    const review = async () => {
-      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true });
-      await dialog.waitFor();
-      return dialog;
-    };
+    const review = () => studioReview(page);
+    /** 게시하면 바뀌는 것 한 줄. 이름, 지금, 게시하면을 모두 말한다. */
+    const change = (dialog, label) => dialog.getByRole('list', { name: '바뀌는 것', exact: true }).getByRole('listitem').filter({ hasText: label });
+    const says = async (dialog, label, before, after) => assert.match((await change(dialog, label).innerText()).replace(/\s+/g, ' '), new RegExp(`지금: ${before} 게시하면: ${after}`), `the review names ${label}`);
     const publish = async (dialog) => {
       await dialog.getByRole('button', { name: '게시하기', exact: true }).click();
       await page.getByText('게시했습니다. 이 행사를 보는 참가자에게 새 디자인이 적용되었습니다.', { exact: true }).waitFor();
     };
-    const destination = (dialog, label) => dialog.locator('section').first().locator('li').filter({ hasText: label });
     const audit = async (target, label) => {
       await target.evaluate(axeSource);
       const result = await target.evaluate(async () => ({ overflow: document.documentElement.scrollWidth > innerWidth + 1,
@@ -119,47 +129,18 @@ async function main() {
     await save();
     let dialog = await review();
     await dialog.screenshot({ path: path.join(out, 'schedule-review-1280.png') });
-    const eventDetail = await destination(dialog, '행사 안내').innerText();
-    assert.match(eventDetail, /숨길 안내:.*행사 일시/, 'review must identify the event date hidden by this setting');
-    assert.match(await dialog.innerText(), /프로그램 일정.*별도|별도.*프로그램 일정/, 'review must explain the separate program schedule');
-    assert.match(await dialog.innerText(), /화면 열기는 현재 참가자 화면/, 'live destination links are distinguished from the pending draft');
-    const splitDateWord = await destination(dialog, '행사 안내').locator('p').evaluate(element => {
-      const node = element.firstChild;
-      const index = node?.textContent?.indexOf('행사 일시') ?? -1;
-      if (!node || index < 0) return null;
-      const range = document.createRange();
-      range.setStart(node, index + 3); range.setEnd(node, index + 4);
-      const first = range.getBoundingClientRect();
-      range.setStart(node, index + 4); range.setEnd(node, index + 5);
-      return Math.abs(first.top - range.getBoundingClientRect().top) > 1;
-    });
-    assert.equal(splitDateWord, false, 'the Korean word 일시 should not split across lines in the review');
-    const eventLink = destination(dialog, '행사 안내').getByRole('link', { name: /화면 열기/ });
-    assert.equal(await eventLink.getAttribute('href'), `/event/${fixture.slug}`);
-    const [opened] = await Promise.all([operator.waitForEvent('page'), eventLink.click()]);
-    await opened.waitForLoadState('networkidle');
-    await opened.locator('[data-guide-when]').waitFor();
-    await opened.close();
+    assert.match(await dialog.innerText(), /참가자 휴대폰에 바로 보입니다/);
+    await says(dialog, '행사 일시 보기', '보기', '숨김');
+    assert.equal(await dialog.getByRole('listitem').count(), 1, 'only the changed setting is listed: the program schedule is a separate setting');
     await attendee.reload({ waitUntil: 'networkidle' });
     await attendee.locator('[data-guide-when]').waitFor();
     const draftBeforeCancel = await workspace();
-    await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();
+    await dialog.getByRole('button', { name: '취소', exact: true }).click();
     assert.equal((await workspace()).pageExperience.publishedAt, draftBeforeCancel.pageExperience.publishedAt, 'leaving review does not publish');
     dialog = await review();
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await audit(page, `review ${width}`);
-      if (width === 320) {
-        const overflow = await destination(dialog, '행사 안내').locator('p').evaluate(element => {
-          const probe = element.cloneNode(false);
-          probe.textContent = '합성긴단어'.repeat(100);
-          element.after(probe);
-          const result = probe.scrollWidth > probe.clientWidth + 1;
-          probe.remove();
-          return result;
-        });
-        assert.equal(overflow, false, 'long uninterrupted text wraps without horizontal overflow');
-      }
       await dialog.screenshot({ path: path.join(out, `schedule-review-${width}-verified.png`) });
     }
     await publish(dialog);
@@ -189,8 +170,7 @@ async function main() {
     await page.setViewportSize({ width: 1280, height: 900 });
     await venueToggle.uncheck();
     await save(); dialog = await review();
-    assert.match(await destination(dialog, '행사 안내').innerText(), /장소/);
-    assert.match(await dialog.innerText(), /프로그램.*장소.*부스 지도.*전광판.*별도/s);
+    await says(dialog, '장소 보기', '보기', '숨김');
     await publish(dialog);
     await attendee.reload({ waitUntil: 'networkidle' });
     assert.equal(await attendee.locator('#public-venue').count(), 0);
@@ -198,17 +178,15 @@ async function main() {
     await screen.reload({ waitUntil: 'networkidle' });
     await screen.getByText('합성 행사장', { exact: true }).first().waitFor();
 
-    // All four setting changes must be named, including the home notice link.
+    // Every pending change is named; what was published before is not repeated.
     await page.setViewportSize({ width: 1280, height: 900 });
     await noticeToggle.uncheck();
     await programToggle.uncheck();
     await venueToggle.uncheck();
     await save();
     dialog = await review();
-    const hiddenDetail = await destination(dialog, '행사 안내').innerText();
-    for (const label of ['행사 일시', '공지', '프로그램 일정', '장소']) assert.ok(hiddenDetail.includes(label), `review names hidden ${label}`);
-    assert.match(await destination(dialog, '참가자 홈').innerText(), /공지/, 'home notice hiding is named');
-    assert.match(await dialog.innerText(), /전광판.*별도/, 'screen notices are distinguished from participant page visibility');
+    for (const label of ['공지 보기', '시간표 보기']) await says(dialog, label, '보기', '숨김');
+    assert.equal(await dialog.getByRole('listitem').count(), 2, 'settings already hidden to participants are not listed again');
     await dialog.screenshot({ path: path.join(out, 'all-hidden-review.png') });
     await publish(dialog);
     await attendee.reload({ waitUntil: 'networkidle' });
@@ -234,7 +212,7 @@ async function main() {
     // A switched-on setting is not a promise that disabled features are shown.
     await dateToggle.check(); await noticeToggle.check(); await programToggle.check(); await venueToggle.check();
     await save(); dialog = await review();
-    assert.doesNotMatch(await destination(dialog, '행사 안내').innerText(), /숨길 안내:/);
+    for (const label of ['공지 보기', '행사 일시 보기', '장소 보기', '시간표 보기']) await says(dialog, label, '숨김', '보기');
     await publish(dialog);
     const eventRecord = (await fixture.harness.database.query('SELECT payload FROM events WHERE id=$1', [fixture.eventId])).rows[0].payload;
     await command('event.features', { features: eventRecord.features.filter(value => value !== 'venue'), expectedFeatures: eventRecord.features });
@@ -258,70 +236,40 @@ async function main() {
     const unavailable = await attendee.goto(draftEventUrl, { waitUntil: 'networkidle' });
     assert.equal(unavailable.status(), 404, 'a planning-stage event has no public event page');
     await page.goto(`${fixture.baseUrl}/console/events/${draftId}/page`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: '더 보기', exact: true }).click();
-    assert.equal(await page.getByRole('menuitem', { name: '행사 안내 QR', exact: true }).count(), 0, 'private planning events do not offer a public guide QR');
+    await page.locator('[data-row-menu]').first().click();
+    await page.getByRole('menuitem', { name: '기본 디자인으로 바꾸기', exact: true }).waitFor();
+    assert.equal(await page.getByRole('menuitem', { name: '행사 안내 링크와 QR', exact: true }).count(), 0, 'private planning events do not offer a public guide QR');
     await page.keyboard.press('Escape');
-    assert.ok(await page.locator('[title*="미리보기 메뉴는 작동하지 않습니다"]').count(), 'planning-stage preview controls are explained'); // 2026-12-01: 안내 문구는 미리보기 무대의 tooltip으로 남았다
+    assert.ok(await page.locator('[title="미리보기의 단추는 작동하지 않습니다."]').count(), 'planning-stage preview controls are explained'); // 2026-12-01: 안내 문구는 미리보기 무대의 tooltip으로 남았다
     await openStudioPanel(page, 'exposure');
     await page.locator('#home-intro').fill('합성 기획 행사 안내');
     await save();
     dialog = await review();
     await dialog.screenshot({ path: path.join(out, 'draft-review-1280.png') });
-    assert.match(await dialog.innerText(), /기획 단계.*참가자.*공개되지/s, 'review explains that publishing page settings does not publish the event');
-    assert.equal(await dialog.getByRole('link', { name: /화면 열기/ }).count(), 0, 'unavailable public links are not offered as working previews');
+    assert.match(await dialog.innerText(), /기획 단계라 게시해도 참가자에게는 보이지 않습니다/, 'review explains that publishing page settings does not publish the event');
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await audit(page, `planning review ${width}`);
-      if (width === 320) {
-        for (const [target, word] of [
-          [dialog.locator('[id$="-description"]'), '않습니다'],
-          [dialog.locator('dd').filter({ hasText: '합성 기획 행사 안내' }), '안내'],
-        ]) {
-          const split = await target.evaluate((element, targetWord) => {
-            const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-            let node;
-            while ((node = walker.nextNode())) {
-              const index = node.textContent?.indexOf(targetWord) ?? -1;
-              if (index < 0) continue;
-              const range = document.createRange();
-              range.setStart(node, index); range.setEnd(node, index + targetWord.length);
-              return range.getClientRects().length > 1;
-            }
-            return null;
-          }, word);
-          assert.equal(split, false, `${word} stays together in the mobile publication review`);
-        }
-        const valueOverflow = await dialog.locator('dd').filter({ hasText: '합성 기획 행사 안내' }).evaluate(element => {
-          const probe = element.cloneNode(false);
-          probe.textContent = '합성긴변경값'.repeat(100);
-          element.after(probe);
-          const result = probe.scrollWidth > probe.clientWidth + 1;
-          probe.remove();
-          return result;
-        });
-        assert.equal(valueOverflow, false, 'long comparison values still wrap in the mobile review');
-        const descriptionOverflow = await dialog.locator('[id$="-description"]').evaluate(element => {
-          const probe = element.cloneNode(false);
-          const text = element.querySelector('span')?.cloneNode(false);
-          if (!text) return null;
-          text.textContent = '합성긴행사명'.repeat(100);
-          probe.append(text);
-          element.after(probe);
-          const result = probe.scrollWidth > probe.clientWidth + 1;
-          probe.remove();
-          return result;
-        });
-        assert.equal(descriptionOverflow, false, 'long descriptions still wrap in the mobile review');
-      }
+      // 아주 긴 글이 와도 창 안에서 줄이 바뀐다.
+      const overflow = await change(dialog, '행사 소개').evaluate(element => {
+        const probe = element.cloneNode(true);
+        const words = [...probe.querySelectorAll('*')].at(-1) ?? probe;
+        words.textContent = '합성긴변경값'.repeat(100);
+        element.after(probe);
+        const result = probe.scrollWidth > probe.clientWidth + 1 || element.closest('[data-step-dialog]').scrollWidth > innerWidth + 1;
+        probe.remove();
+        return result;
+      });
+      assert.equal(overflow, false, `long comparison values still wrap at ${width}px`);
       await dialog.screenshot({ path: path.join(out, `draft-review-${width}.png`) });
     }
     await page.setViewportSize({ width: 1280, height: 900 });
     await dialog.getByRole('button', { name: '게시하기', exact: true }).click();
-    await page.getByText(/기획 단계.*참가자.*공개되지/).first().waitFor();
+    await page.getByText(/기획 단계라 참가자에게는 아직 보이지 않습니다/).first().waitFor();
     await page.getByText('페이지 게시됨 · 행사 비공개', { exact: true }).first().waitFor();
     assert.equal(await page.getByRole('radiogroup', { name: '미리보기 기준' }).count(), 0, 'a published page has nothing to switch');
     assert.ok(await page.getByRole('radiogroup', { name: '미리보기 대상' }).count() > 0, 'the preview head itself is still there');
-    await page.getByText(/기획 단계.*참가자.*공개되지/).first().waitFor();
+    await page.getByText(/기획 단계라 참가자에게는 아직 보이지 않습니다/).first().waitFor();
     await page.screenshot({ path: path.join(out, 'draft-published-1280.png'), fullPage: true });
     assert.equal((await attendee.goto(draftEventUrl, { waitUntil: 'networkidle' })).status(), 404, 'saving page settings does not expose the event');
     const transition = await fixture.helpers.requestJson(fixture.harness.baseUrl, `/api/events/${draftId}/commands`, {

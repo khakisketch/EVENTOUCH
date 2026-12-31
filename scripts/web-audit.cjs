@@ -1,4 +1,5 @@
 'use strict';
+const { openPlayHub } = require('./attendee-play-hub.cjs');
 
 // Accessibility + overflow + attendee-home geometry audit for the new
 // Next.js app (apps/web) against an isolated fixture.
@@ -63,19 +64,20 @@ async function overflow(page) {
   }));
 }
 
-// The customer reference (기획안 p107, owner request 2026-12-16) is the phone home's four basic tiles: 모바일 티켓 · 신청 정보 ·
-// 공지사항 · 프로그램, in two columns. The features the operator switched on follow under them (checked in
-// web-home-extra-menus-audit). Check rendered geometry and navigation against the running API without
+// The phone home is the owner's four menus — 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램 (picture of 2026-12-23) — one to a line (2026-12-29).
+// The timetable and place live on 행사 안내, the events on 프로그램 (checked in web-home-extra-menus-audit). Check rendered geometry and navigation against the running API without
 // authorizing any participant or submitting any commands.
 async function attendeeHomeNavigation(page, label, failures, navigate = true) {
   const names = [
     /참가자 개인 QR|모바일 티켓/,
-    /^신청 정보/,
-    /행사 안내.*공지|공지사항/,
+    /^행사 안내/,
+    /공지사항/,
     /^프로그램/,
   ];
-  const menu = names.map((name) => page.getByRole('button', { name })
-    .or(page.getByRole('link', { name })));
+  // The four tiles only: the screens opened from them also carry the bottom tabs with the same words.
+  const tiles = page.getByRole('navigation', { name: '참가 메뉴', exact: true });
+  const menu = names.map((name) => tiles.getByRole('button', { name })
+    .or(tiles.getByRole('link', { name })));
   const boxes = [];
   for (const button of menu) {
     await button.waitFor({ state: 'visible', timeout: 10000 });
@@ -102,13 +104,9 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
   }
   const near = (a, b) => Math.abs(a - b) <= 2;
   if (boxes.some((box) => !box)
-    || boxes.some((box) => box.width < 44 || box.height < 44)
-    || !near(boxes[0].width, boxes[1].width) || !near(boxes[2].width, boxes[3].width) || !near(boxes[0].width, boxes[2].width)
-    || !near(boxes[0].x, boxes[2].x) || !near(boxes[1].x, boxes[3].x)
-    || !near(boxes[0].y, boxes[1].y) || !near(boxes[2].y, boxes[3].y)
-    || boxes[1].x <= boxes[0].x
-    || boxes[2].y <= boxes[0].y) {
-    failures.push(`${label}: expected the four home tiles as two same-width tiles per row (모바일 티켓 · 신청 정보 / 공지사항 · 프로그램)`);
+    || boxes.some((box) => box.height < 80 || !near(box.x, boxes[0].x) || !near(box.width, boxes[0].width))
+    || boxes.some((box, index) => index > 0 && box.y < boxes[index - 1].y + boxes[index - 1].height - 1)) {
+    failures.push(`${label}: expected the four home menus one to a line, each at least 80px high (모바일 티켓 / 행사 안내 / 공지사항 / 프로그램)`);
   }
   const viewport = await page.evaluate(() => ({
     width: window.innerWidth,
@@ -116,8 +114,6 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
     scrollHeight: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight),
   }));
   const banner = await page.getByRole('region', { name: /참가자 홈$/ }).boundingBox();
-  // The floating ticket card may ride over the banner's lower edge, but the
-  // entry grid below it must clear the banner so both stay visible regions.
   const entriesTop = boxes.every(Boolean) ? Math.min(...boxes.map((box) => box.y)) : null;
   if (!banner || entriesTop === null || banner.y + banner.height > entriesTop + 1) {
     failures.push(`${label}: event banner and the entry grid below it must remain separate, visible regions`);
@@ -165,13 +161,12 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
       break;
     }
   }
-  // 참여하기 허브 is the last of the extra menus (기획안 p107): the games the operator switched on are its rows (locked without a ticket).
-  const hubRow = page.getByRole('button', { name: /^참여 프로그램 모두 보기/ });
-  if (!await hubRow.count()) {
-    failures.push(`${label}: the 참여 프로그램 모두 보기 row is missing from the extra menus`);
+  // 2026-12-17 (기획안 p107): the extra menus have no 참여 프로그램 모두 보기 row; the 참여하기 list is still a screen (deep link) whose rows are the games the operator switched on.
+  if (await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).count()) {
+    failures.push(`${label}: the 참여 프로그램 모두 보기 row is back on the home`);
     return;
   }
-  await hubRow.click();
+  await openPlayHub(page);
   for (const row of [/럭키드로우/, /룰렛 이벤트/, /스탬프 투어/]) {
     if (!await page.getByRole('region', { name: '참여할 수 있는 것' }).getByRole('button', { name: row }).first().isVisible()) failures.push(`${label}: the 참여하기 hub lost the ${row} row`);
   }
@@ -282,7 +277,7 @@ async function main() {
           const query = ticket ? `?ticket=${encodeURIComponent(ticket)}` : "";
           await page.goto(`${baseUrl}/event/${slug}/home${query}`, { waitUntil: 'networkidle', timeout: 30000 });
           const entries = await page.locator('nav[aria-label="참가 메뉴"] [data-home-tile]').count();
-          if (entries !== 4) failures.push(`${label}: expected the four home tiles (모바일 티켓 · 신청 정보 · 공지사항 · 프로그램), got ${entries}`);
+          if (entries !== 4) failures.push(`${label}: expected the four home tiles (모바일 티켓 · 행사 안내 · 공지사항 · 프로그램), got ${entries}`);
           // The ticket stays one tap away: the first entry, on screen.
           const ticketEntry = await page.getByRole('button', { name: /모바일 티켓/ }).first().boundingBox();
           if (!ticketEntry || ticketEntry.y < 0 || ticketEntry.y + ticketEntry.height > viewport.height) {

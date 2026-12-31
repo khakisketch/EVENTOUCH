@@ -1,15 +1,17 @@
 'use strict';
 
-// V3.3 U5 (2026-12-02): the server contract behind 참가자 › 참가 접수 and 행사 페이지 › 신청 양식. The screens add no command:
-// the policy is event.basics.save (settings permission, reviewed basics), opening intake is form.publish (draft + open,
-// participants permission), closing is form.close. This file runs the payloads the web builders produce against the real API.
+// 양식 설정의 「신청 받기」가 기대는 서버 약속. 화면에 새 명령은 없다: 받는 방식은 event.basics.save(settings 권한, 본 값과 견준다),
+// 신청 열기는 form.publish(양식을 올리며 함께 연다, participants 권한), 그만 받기는 form.close. 화면이 실제로 만드는 명령을 진짜 API에 보낸다.
 const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { emptyWorkspace } = require('../server/state');
 const { databaseUrl, startApiHarness, insertAccount, insertEvent, insertMembership, sessionCookie, requestJson, LEGACY_ORG } = require('./helpers/postgres-api-server.cjs');
-const { readBasics, basicsSavePayload, intakePolicySavePayload, mergePolicyDraft, policyOf } = require('../apps/web/lib/event-basics-payload.ts');
-const { countFormChanges, formPublishLabel } = require('../apps/web/lib/form-publish-label.ts');
+const { loadWebModule, EVENT } = require('./helpers/web-module.cjs');
+const { readBasics, basicsSavePayload } = require('../apps/web/lib/event-basics-payload.ts');
+const { countFormChanges } = require('../apps/web/lib/form-publish-label.ts');
+const form = loadWebModule(`${EVENT}/form/form-model.ts`);
+const gates = loadWebModule(`${EVENT}/operations/gate-model.ts`);
 const test = databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'set EVENTOUCH_TEST_DATABASE_URL to an isolated PostgreSQL database' }, fn);
 
 const date = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -39,6 +41,9 @@ async function fixture(h, { stage = 'READY', workspace = {}, features = [] } = {
 
 // The same values the web reads from a bootstrap response: the event row plus the workspace flags.
 const baseline = async (f) => { const { event, workspace } = await f.read(); return readBasics(event, workspace); };
+const intake = async (f) => { const { event, workspace } = await f.read(); return form.intakeOf(event, workspace); };
+/** 받는 방식 하나를 바꿀 때 창이 보내는 event.basics.save. */
+const policySave = (now, patch) => { const [call] = form.ruleCalls(now, { ...form.ruleOf(now), ...patch }); assert.equal(call.command, 'event.basics.save'); return call.payload; };
 
 test('a new event starts with automatic confirmation, and the web reader agrees', () => {
   assert.equal(emptyWorkspace().approvalRequired, false);
@@ -51,7 +56,7 @@ test('policy save: only the policy changes, no stage key, verification kept; set
     const f = await fixture(h, { workspace: { verificationRequired: true, price: 0 } });
     const saved = await baseline(f);
     assert.equal(saved.verificationRequired, true);
-    const payload = intakePolicySavePayload(saved, { capacity: '40', approvalRequired: true, allowReentry: false, verificationRequired: true });
+    const payload = policySave(await intake(f), { capacity: 40, approvalRequired: true });
     assert.equal(Object.hasOwn(payload, 'stage'), false);
     assert.equal((await f.send('event.basics.save', payload, { as: 'participants' })).status, 403, '참가 접수의 정책 저장은 settings 권한이다');
     const response = await f.send('event.basics.save', payload);
@@ -59,8 +64,12 @@ test('policy save: only the policy changes, no stage key, verification kept; set
     const { event, workspace } = await f.read();
     assert.equal(event.capacity, 40);
     assert.equal(workspace.approvalRequired, true);
-    assert.equal(workspace.allowReentry, false);
     assert.equal(workspace.verificationRequired, true, '연락처 인증 survives a policy save');
+    // 재입장은 출입구 설정의 스위치가 같은 명령으로 그것만 바꾼다.
+    const reentry = await f.send('event.basics.save', gates.reentryCall(gates.gateFactsOf(event, workspace), false).payload);
+    assert.equal(reentry.status, 200, JSON.stringify(reentry.json));
+    const after = (await f.read()).workspace;
+    assert.deepEqual([after.allowReentry, after.approvalRequired, after.verificationRequired], [false, true, true]);
     for (const key of ['name', 'slug', 'date', 'start', 'end', 'clientId']) assert.equal(event[key] ?? '', saved[key], `${key} unchanged (the server stores an empty client as null)`);
     assert.equal(event.stage, 'READY', 'a policy save never moves the stage');
     assert.equal(workspace.registrationOpen, false, 'nor opens intake');
@@ -74,8 +83,8 @@ test('two screens: a stale baseline gets 409 EVENT_BASICS_CHANGED, the latest re
   try {
     const f = await fixture(h);
     const loadedByBoth = await baseline(f);
-    // 참가 접수 saves the policy first.
-    const policy = await f.send('event.basics.save', intakePolicySavePayload(loadedByBoth, { capacity: '60', approvalRequired: true, allowReentry: true, verificationRequired: false }));
+    // 양식 설정이 받는 방식을 먼저 저장한다.
+    const policy = await f.send('event.basics.save', policySave(await intake(f), { capacity: 60, approvalRequired: true }));
     assert.equal(policy.status, 200, JSON.stringify(policy.json));
     // 행사 설정 still holds the old baseline and saves a new name.
     const stale = await f.send('event.basics.save', basicsSavePayload({ ...loadedByBoth, name: '바뀐 행사명' }, loadedByBoth, 100));
@@ -85,13 +94,14 @@ test('two screens: a stale baseline gets 409 EVENT_BASICS_CHANGED, the latest re
     assert.equal((await f.read()).event.name, '합성 접수 행사', 'nothing of the stale request applied');
     // After the re-read, the same edit succeeds and the policy saved on the other screen is intact.
     const latest = await baseline(f);
+    const heldByForm = await intake(f);
     assert.equal(latest.approvalRequired, true);
     const again = await f.send('event.basics.save', basicsSavePayload({ ...latest, name: '바뀐 행사명' }, latest, Number(latest.capacity)));
     assert.equal(again.status, 200, JSON.stringify(again.json));
     const { event, workspace } = await f.read();
     assert.equal(event.name, '바뀐 행사명'); assert.equal(event.capacity, 60); assert.equal(workspace.approvalRequired, true);
     // And the reverse order: the policy screen with an old baseline is refused the same way.
-    const staleSecond = await f.send('event.basics.save', intakePolicySavePayload(latest, { capacity: '70', approvalRequired: false, allowReentry: true, verificationRequired: false }));
+    const staleSecond = await f.send('event.basics.save', policySave(heldByForm, { capacity: 70, approvalRequired: false }));
     assert.equal(staleSecond.status, 409); assert.equal(staleSecond.json.code, 'EVENT_BASICS_CHANGED');
   } finally { await h.close(); }
 });
@@ -100,13 +110,12 @@ test('an unconfirmed policy save retried with the same command id applies once a
   const h = await startApiHarness();
   try {
     const f = await fixture(h);
-    const loaded = await baseline(f);
-    const payload = intakePolicySavePayload(loaded, { capacity: '25', approvalRequired: true, allowReentry: true, verificationRequired: false });
+    const payload = policySave(await intake(f), { capacity: 25, approvalRequired: true });
     const commandId = crypto.randomUUID();
     const first = await f.send('event.basics.save', payload, { commandId });
     assert.equal(first.status, 200, JSON.stringify(first.json));
     // Another change lands before the operator's retry (the response of the first was lost).
-    const second = await f.send('event.basics.save', intakePolicySavePayload(await baseline(f), { capacity: '25', approvalRequired: false, allowReentry: true, verificationRequired: false }));
+    const second = await f.send('event.basics.save', policySave(await intake(f), { approvalRequired: false }));
     assert.equal(second.status, 200, JSON.stringify(second.json));
     assert.equal((await f.read()).workspace.approvalRequired, false);
     const replay = await f.send('event.basics.save', payload, { commandId });
@@ -132,8 +141,6 @@ test('opening intake with an unpublished draft publishes the draft with it and c
     const asList = (fields) => (fields || []).map((field) => ({ id: field.id, label: field.label, type: field.type, required: field.required === true, options: field.options || [] }));
     const changesBefore = countFormChanges(asList(workspace.fields), asList(workspace.publishedFields));
     assert.ok(changesBefore >= 1, '「게시본과 다른 변경 n건」 is at least the added field');
-    const label = formPublishLabel({ stage: 'READY', registrationOpen: workspace.registrationOpen, hasChanges: changesBefore > 0 });
-    assert.equal(label.label, '양식 게시·접수 열기');
     // participants permission opens intake; the screen sends the reviewed versions and no consent text.
     const publish = await f.send('form.publish', { expectedFormVersion: workspace.formVersion, expectedConsentVersion: workspace.consentVersion, expectedConsentText: workspace.consentText }, { as: 'participants' });
     assert.equal(publish.status, 200, JSON.stringify(publish.json));
@@ -143,7 +150,7 @@ test('opening intake with an unpublished draft publishes the draft with it and c
     assert.equal(workspace.publishedVersion, workspace.formVersion);
     assert.ok(workspace.publishedFields.some((field) => field.id === 'field-meal'), 'the draft field is public now');
     assert.equal(countFormChanges(asList(workspace.fields), asList(workspace.publishedFields)), 0, 'nothing is left to publish');
-    assert.equal(formPublishLabel({ stage: 'READY', registrationOpen: true, hasChanges: false }).label, '양식 다시 게시');
+    assert.equal((await intake(f)).behind, false, '화면도 밀린 항목이 없다고 읽는다');
     // A stale review of the draft is refused and nothing changes (the screen then re-reads).
     const stale = await f.send('form.publish', { expectedFormVersion: workspace.formVersion - 1, expectedConsentVersion: workspace.consentVersion, expectedConsentText: workspace.consentText });
     assert.equal(stale.status, 409); assert.equal(stale.json.field, 'expectedFormVersion');
@@ -160,19 +167,17 @@ test('publishing the form while intake is closed opens it again, and form.close 
     const { workspace } = await f.read();
     const publish = await f.send('form.publish', { expectedFormVersion: workspace.formVersion, expectedConsentVersion: workspace.consentVersion, expectedConsentText: workspace.consentText }, { as: 'participants' });
     assert.equal(publish.status, 200, JSON.stringify(publish.json));
-    assert.equal((await f.read()).workspace.registrationOpen, true, '양식 게시·접수 열기 opens a closed intake');
-    assert.equal(formPublishLabel({ stage: 'READY', registrationOpen: false, hasChanges: false }).label, '양식 게시·접수 열기');
+    assert.equal((await f.read()).workspace.registrationOpen, true, 'form.publish opens a closed intake');
     assert.equal((await f.send('form.close', {}, { as: 'settings' })).status, 403, 'closing is a participants write too');
   } finally { await h.close(); }
 });
 
-test('ENDED: publishing is refused (the label says so), closing intake works, and then the event archives', async () => {
+test('ENDED: publishing is refused (the screen says so before asking), closing intake works, and then the event archives', async () => {
   const h = await startApiHarness();
   try {
     const f = await fixture(h, { stage: 'ENDED', workspace: { registrationOpen: true, publishedVersion: 1, formVersion: 1 } });
     const { workspace } = await f.read();
-    const lock = formPublishLabel({ stage: 'ENDED', registrationOpen: true, hasChanges: true });
-    assert.equal(lock.disabled, true);
+    assert.match(form.closedForGood((await intake(f)).stage), /끝난 행사라서 신청을 받을 수 없습니다/);
     const publish = await f.send('form.publish', { expectedFormVersion: workspace.formVersion, expectedConsentVersion: workspace.consentVersion, expectedConsentText: workspace.consentText });
     assert.equal(publish.status, 409, 'the server refuses what the screen disables');
     assert.equal((await f.read()).workspace.registrationOpen, true, 'a refused publish changed nothing');
@@ -187,29 +192,28 @@ test('ENDED: publishing is refused (the label says so), closing intake works, an
   } finally { await h.close(); }
 });
 
-test('stale policy draft: an untouched field another screen changed is not reverted (three-way merge), without a 409', async () => {
+test('창을 열어 둔 사이 다른 곳에서 바뀐 받는 방식은 되돌리지 않는다: 바뀐 값에 내 답만 얹어 다시 확인받고 연다', async () => {
   const h = await startApiHarness();
   try {
     const f = await fixture(h, { workspace: { verificationRequired: false } });
-    const base = await baseline(f);
-    // The operator opens 참가 접수 and edits only the capacity.
-    const draft = { ...policyOf(base), capacity: '80' };
-    // Meanwhile another screen turns 연락처 인증 on.
-    const other = await f.send('event.basics.save', intakePolicySavePayload(base, { ...policyOf(base), verificationRequired: true }));
+    const opened = await intake(f);
+    const before = form.ruleOf(opened);
+    const mine = { ...before, capacity: 80 };
+    // 그사이 다른 화면이 연락처 인증을 켠다.
+    const other = await f.send('event.basics.save', policySave(opened, { verificationRequired: true }));
     assert.equal(other.status, 200, JSON.stringify(other.json));
-    const latest = await baseline(f);
-    assert.equal(latest.verificationRequired, true);
-    // Without the merge the stale draft would send verificationRequired=false against the latest baseline and revert it silently.
-    const naive = intakePolicySavePayload(latest, draft);
-    assert.equal(naive.verificationRequired, false, 'this is the revert the merge prevents');
-    const { merged, conflicts, changedElsewhere } = mergePolicyDraft(policyOf(base), draft, policyOf(latest));
-    assert.deepEqual(conflicts, []);
-    assert.deepEqual(changedElsewhere, ['verificationRequired']);
-    const saved = await f.send('event.basics.save', intakePolicySavePayload(latest, merged));
-    assert.equal(saved.status, 200, JSON.stringify(saved.json));
+    const latest = await intake(f);
+    assert.equal(form.openCalls(latest, mine)[0].payload.verificationRequired, false, '합치지 않으면 이렇게 말없이 되돌린다');
+    const moved = form.movedRule(before, mine, form.ruleOf(latest));
+    assert.deepEqual([moved.capacity, moved.verificationRequired], [80, true]);
+    for (const call of form.openCalls(latest, moved)) {
+      const response = await f.send(call.command, call.payload);
+      assert.equal(response.status, 200, `${call.command} ${JSON.stringify(response.json)}`);
+    }
     const { event, workspace } = await f.read();
-    assert.equal(event.capacity, 80, 'the operator\'s own change is saved');
-    assert.equal(workspace.verificationRequired, true, '인증 stays on');
+    assert.equal(event.capacity, 80, '내가 고친 답은 저장된다');
+    assert.equal(workspace.verificationRequired, true, '인증은 켜진 채다');
+    assert.equal(workspace.registrationOpen, true);
   } finally { await h.close(); }
 });
 

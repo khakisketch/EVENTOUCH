@@ -23,18 +23,16 @@ import {
   createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState,
   type KeyboardEvent, type MouseEvent, type ReactNode,
 } from "react";
-import ProductButton from "../../../ui/ProductButton";
-import ProductLink from "../../../ui/ProductLink";
-import { MoreIcon } from "../../console-ui/ConsoleIcons";
 import StatusMenuPill from "../../console-ui/StatusMenuPill";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../lib/console-api";
+import { useLiveReload } from "../../../../lib/live-changes";
 import { drawEventsSnapshot } from "../../../../lib/participation-events";
 import { attendeeScreenStatuses, firstPendingTab, type ContentSource, type ScreenStatus, type ScreenTab } from "../../../../lib/attendee-screen-status";
 import { consolePageHref, type ConsolePageId } from "../../console-navigation";
 import styles from "./attendee-screen-hub.module.css";
 
 const TABS: ReadonlyArray<{ tab: ScreenTab; label: string; pageId: ConsolePageId }> = [
-  { tab: "design", label: "화면 디자인", pageId: "attendeePage" },
+  { tab: "design", label: "페이지 꾸미기", pageId: "attendeePage" },
   { tab: "content", label: "안내 내용", pageId: "content" },
   { tab: "programs", label: "참여 프로그램", pageId: "programs" },
 ];
@@ -66,7 +64,7 @@ async function readSummary(eventId: string, signal?: AbortSignal): Promise<Summa
     const event = events.find((item) => record(item)?.id === eventId);
     const workspace = record(record(state?.workspaces)?.[eventId]);
     if (!event || !workspace) return null;
-    const drawStatuses = drawEventsSnapshot(workspace).events.map((draw) => String(draw.status));
+    const drawStatuses = drawEventsSnapshot(workspace, record(event)?.features).events.map((draw) => String(draw.status));
     return { statuses: attendeeScreenStatuses(event, workspace, drawStatuses) };
   } catch {
     // A failed read only hides the publish state; the screen below reports its own load errors.
@@ -101,6 +99,8 @@ export function AttendeeScreenProvider({ eventId, active, children }: { eventId:
       unsubscribe();
     };
   }, [refresh]);
+
+  useLiveReload(eventId, () => refresh(), { always: true });
 
   const value = useMemo(() => ({ eventId, active, summary }), [eventId, active, summary]);
   return <HubContext.Provider value={value}>{children}</HubContext.Provider>;
@@ -230,172 +230,6 @@ export function AttendeeScreenStatus({ note }: { note?: string } = {}) {
           </ul>
           {waiting === 0 ? <p className={styles.popoverNote}>게시 대기 중인 항목이 없습니다.</p> : null}
           {note ? <p className={styles.popoverNote}>{note}</p> : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** What the design screen offers for its own reviewed publish (the same handler the old card button used). */
-export type OwnReview = {
-  onReview: () => void;
-  disabled: boolean;
-  busy?: boolean;
-  /** Ids of existing helper text that explains a disabled button (aria-describedby). */
-  describedBy?: string;
-  /** Short plain reason shown as the tooltip while disabled. */
-  reason?: string | null;
-};
-
-/**
- * The one "게시 검토" at the header right, the same on all three screens. It never publishes by
- * itself. On the design screen with something to publish it runs that screen's own
- * reviewed publish (`own`); otherwise it does what the old hub button did: on the screen that
- * holds the waiting item it asks that screen to open it, and from another screen it goes to
- * the first screen that waits. Draft guard, permissions and receipts stay with the screens.
- * `primary` is the orange role; only the design screen passes it, the other two carry
- * their own orange action ("공지 작성", "이벤트 만들기").
- */
-export function AttendeeScreenReview({ own, primary = false }: { own?: OwnReview; primary?: boolean }) {
-  const hub = useContext(HubContext);
-  const noteId = useId();
-  const variant = primary ? "primary" : "secondary";
-  if (own) {
-    return (
-      <ProductButton
-        id="theme-publish-review"
-        type="button"
-        variant={variant}
-        busy={own.busy}
-        disabled={own.disabled}
-        aria-describedby={own.describedBy}
-        title={own.disabled && own.reason ? own.reason : undefined}
-        onClick={own.onReview}
-      >
-        {own.busy ? "게시 중…" : "게시 검토"}
-      </ProductButton>
-    );
-  }
-  const pending = hub?.summary ? firstPendingTab(hub.summary.statuses) : null;
-  if (!hub || !pending) {
-    return (
-      <>
-        <ProductButton type="button" variant={variant} disabled aria-describedby={noteId}>게시 검토</ProductButton>
-        <span id={noteId} className="sr-only">{hub?.summary ? "게시할 변경이 없습니다." : "게시 상태를 확인하는 중입니다."}</span>
-      </>
-    );
-  }
-  const target = TABS.find(({ tab }) => tab === pending.tab);
-  const href = tabHref(pending.tab, hub.eventId, pending.source);
-  // The link opens one screen. When more is waiting elsewhere, name that screen and its own count
-  // so the number promised matches what the page shows.
-  const note = target?.tab !== hub.active
-    ? `${target?.label}에 게시 전 ${pending.tabCount}건${pending.count > pending.tabCount ? ` · 전체 ${pending.count}건` : ""} 확인`
-    : pending.count > pending.tabCount ? `게시 전 ${pending.count}건 · ${target.label} ${pending.tabCount}건부터 확인` : `게시 전 ${pending.count}건 확인`;
-  const noteNode = <span id={noteId} className="sr-only">{note}</span>;
-  if (pending.tab !== hub.active && href) {
-    return (
-      <>
-        <ProductLink href={href} variant={variant} aria-describedby={noteId} title={note}>
-          게시 검토<span className={styles.reviewTarget} aria-hidden="true"> · {target?.label}</span>
-        </ProductLink>
-        {noteNode}
-      </>
-    );
-  }
-  return (
-    <>
-      <ProductButton type="button" variant={variant} aria-describedby={noteId} title={note} onClick={(event) => dispatchReview(pending.tab, pending.source, event.currentTarget)}>게시 검토</ProductButton>
-      {noteNode}
-    </>
-  );
-}
-
-export type HeaderMenuItem = { key: string; label: string; disabled?: boolean; onSelect: () => void };
-
-/**
- * The header's "⋯" menu (참가자 화면: the 되돌리기 actions), the APG menu-button pattern: Enter/Space/click open
- * it on the first item, ArrowDown/ArrowUp on the closed trigger open it on the first/last item, Arrow/Home/End
- * move between enabled items, Esc, Tab and an outside click close it and focus returns to the trigger.
- * The trigger is disabled while every item is.
- */
-export function AttendeeScreenMenu({ label, items, iconOnly = false, disabledReason }: { label: string; items: HeaderMenuItem[]; /** A row menu: the trigger is the ⋯ icon alone (named by `label`) and the panel stays under the row's right edge on phones. */ iconOnly?: boolean; /** Why the trigger is disabled (every item is): the tooltip and the trigger's description. */ disabledReason?: string }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-  const triggerId = useId();
-  const startAtRef = useRef<"first" | "last">("first");
-  const allDisabled = items.every((item) => item.disabled);
-  const reasonId = useId();
-  const reason = allDisabled ? disabledReason : undefined;
-
-  const enabled = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
-  const close = (restoreFocus: boolean) => {
-    setOpen(false);
-    if (restoreFocus) triggerRef.current?.focus();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const list = enabled();
-    (list[startAtRef.current === "last" ? list.length - 1 : 0] ?? menuRef.current)?.focus();
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !wrapRef.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [open]);
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (!open) {
-      if ((event.key === "ArrowDown" || event.key === "ArrowUp") && event.target === triggerRef.current) {
-        event.preventDefault();
-        startAtRef.current = event.key === "ArrowUp" ? "last" : "first";
-        setOpen(true);
-      }
-      return;
-    }
-    if (event.key === "Tab") { close(true); return; }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close(true);
-      return;
-    }
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    const list = enabled();
-    if (!list.length) return;
-    const current = list.indexOf(document.activeElement as HTMLButtonElement);
-    let next = 0;
-    if (event.key === "ArrowDown") next = current < 0 ? 0 : (current + 1) % list.length;
-    else if (event.key === "ArrowUp") next = current <= 0 ? list.length - 1 : current - 1;
-    else if (event.key === "End") next = list.length - 1;
-    list[next].focus();
-  }
-
-  return (
-    <div className={styles.menuWrap} ref={wrapRef} onKeyDown={onKeyDown}>
-      <ProductButton ref={triggerRef} id={triggerId} type="button" variant="ghost" aria-haspopup="menu" aria-expanded={open}
-        aria-controls={open ? menuId : undefined} aria-describedby={reason ? reasonId : undefined} title={reason} endContent={<MoreIcon />} disabled={allDisabled}
-        {...(iconOnly ? { "aria-label": label, icon: <MoreIcon /> } : {})}
-        onClick={() => {
-          if (open) { close(true); return; }
-          startAtRef.current = "first";
-          setOpen(true);
-        }}>{iconOnly ? null : label}</ProductButton>
-      {reason ? <span id={reasonId} className="sr-only">{reason}</span> : null}
-      {open ? (
-        <div className={`${styles.menu} ${iconOnly ? styles.menuEnd : ""}`} id={menuId} role="menu" aria-labelledby={triggerId} ref={menuRef} tabIndex={-1}>
-          {items.map((item) => (
-            <button key={item.key} type="button" role="menuitem" tabIndex={-1} className={styles.menuItem} disabled={item.disabled}
-              onClick={() => {
-                close(true);
-                item.onSelect();
-              }}>{item.label}</button>
-          ))}
         </div>
       ) : null}
     </div>

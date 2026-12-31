@@ -329,6 +329,45 @@ test('participant.erase leaves no authored text in receipts or audit, and keeps 
   for (const secret of [QUESTION, FILE, NAME]) assert.equal(receiptText.includes(secret), false, `receipt no longer contains ${secret}`);
 });
 
+test('a photo taken into the site photos and into reports leaves with the person who uploaded it', async () => {
+  await harness.database.query('DELETE FROM checkin_records WHERE event_id = $1', [ids.ended]);
+  await harness.database.query('DELETE FROM attendee_challenges WHERE event_id = $1', [ids.ended]);
+  const { person } = await seedPerson(ids.ended, { inside: false });
+  const FILE = '홍길동_가족.jpg', CAPTION = '우리 아이 첫 행사';
+  const row = await workspaceOf(ids.ended);
+  const mine = row.photos[0].image.fileId;
+  row.photos[0] = { ...row.photos[0], status: 'APPROVED', caption: CAPTION, image: { fileId: mine, name: FILE, type: 'image/jpeg' } };
+  row.evidencePhotos = [{ id: 'staff-1', section: 'STAGE', image: { fileId: 'staff-file', name: '무대.jpg' }, source: 'UPLOAD' }];
+  await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [ids.ended, JSON.stringify(row)]);
+  // 실제 순서대로: 운영자가 현장 사진에 담고, 보고서를 만들고, 저장하고, 한 부는 공유한다.
+  const imported = await run(ids.ended, 'evidence.photo.import', { photoIds: [row.photos[0].id], section: 'STAGE', consentConfirmed: true }, cookies.manager);
+  assert.equal(imported.status, 201, JSON.stringify(imported.json));
+  const reports = [];
+  for (const title of ['공유한 보고서', '쓰는 중인 보고서']) {
+    const made = await run(ids.ended, 'report.create', { title }, cookies.manager);
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    const { id, slides, version, sitePhotos } = made.json.report;
+    const saved = await run(ids.ended, 'report.update', { id, title, slides, sitePhotos, expectedVersion: version }, cookies.manager);
+    assert.equal(saved.status, 200, JSON.stringify(saved.json));
+    reports.push(saved.json.report);
+  }
+  assert.equal((await run(ids.ended, 'report.publish', { id: reports[0].id, expectedVersion: reports[0].version }, cookies.manager)).status, 200);
+  const before = JSON.stringify((await workspaceOf(ids.ended)).reports);
+  assert.ok(before.includes(mine) && before.includes(CAPTION), 'the reports hold the photo before the erase');
+
+  const erased = await run(ids.ended, 'participant.erase', { id: person.id }, cookies.manager);
+  assert.equal(erased.status, 200, JSON.stringify(erased.json));
+  assert.deepEqual([erased.json.cleaned.evidence, erased.json.cleaned.reports], [1, 2]);
+  const ws = await workspaceOf(ids.ended);
+  assert.deepEqual(ws.evidencePhotos.map((photo) => photo.id), ['staff-1'], 'the site photos of the staff stay, and the section can be downloaded again');
+  const after = JSON.stringify(ws.reports);
+  for (const secret of [mine, FILE, CAPTION]) assert.equal(after.includes(secret), false, `reports no longer contain ${secret}`);
+  assert.ok(after.includes('staff-file'));
+  assert.equal(ws.reports.find((report) => report.id === reports[1].id).version, reports[1].version + 1, 'an editor open on the old draft has to read it again');
+  const receipts = JSON.stringify((await harness.database.query('SELECT result FROM command_receipts WHERE event_id = $1', [ids.ended])).rows);
+  for (const secret of [FILE, CAPTION]) assert.equal(receipts.includes(secret), false, `receipts no longer contain ${secret}`);
+});
+
 test('participant.erase asks a person who is still inside a live event to check out first', async () => {
   const { person } = await seedPerson(ids.inside, { inside: true });
   const blocked = await run(ids.inside, 'participant.erase', { id: person.id }, cookies.manager);

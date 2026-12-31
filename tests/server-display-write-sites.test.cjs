@@ -14,10 +14,10 @@ function sources(dir) {
   });
 }
 const scan = (pattern) => [...new Set(sources(SERVER).flatMap((file) => fs.readFileSync(file, "utf8").split("\n").flatMap((line) =>
-  pattern.test(line) && !line.trim().startsWith("//") ? [path.relative(SERVER, file)] : [])))];
+  pattern.test(line) && !line.trim().startsWith("//") ? [path.relative(SERVER, file).split(path.sep).join("/")] : [])))];
 
-test("only three server sites assign workspace.display: normalizing, display.set, and a deleted pinned notice", () => {
-  assert.deepEqual(scan(/\.display\s*=[^=]/u).sort(), ["commands/engagement.js", "commands/preparation.js", "state.js"]);
+test("only three server sites assign workspace.display: normalizing, display.set, and a notice that is no longer shown to participants", () => {
+  assert.deepEqual(scan(/\.display\s*=[^=]/u).sort(), ["commands/engagement.js", "notice-display.js", "state.js"]);
 });
 
 test("only two places ask for a screen change besides display.set itself: the showOnScreen opt-ins", () => {
@@ -26,10 +26,15 @@ test("only two places ask for a screen change besides display.set itself: the sh
   assert.deepEqual(scan(/showOnScreen === true/u).sort(), ["commands/attendee-experience.js", "commands/engagement.js"]);
   const engagement = fs.readFileSync(path.join(SERVER, "commands", "engagement.js"), "utf8");
   const preparation = fs.readFileSync(path.join(SERVER, "commands", "preparation.js"), "utf8");
-  const clear = /  if \(ctx\.workspace\.display\.noticeId === notice\.id\) \{\n[\s\S]*?\n  \}\n/u;
-  assert.match(preparation, clear, "only deleting the pinned notice itself clears the screen");
-  assert.match(preparation.match(clear)[0], /type: 'idle'[^\n]*hidden === true \? \{ hidden: true \}/u, "and it keeps the mask");
+  const publication = fs.readFileSync(path.join(SERVER, "content-publication.js"), "utf8");
+  const dropped = fs.readFileSync(path.join(SERVER, "notice-display.js"), "utf8");
+  // A notice leaves the screens in three places only: deleted, saved unpublished, unpublished (owner 2026-12-28).
+  assert.equal((preparation.match(/dropNotice\(ctx\.workspace, /gu) || []).length, 2);
+  assert.match(preparation, /if \(saved\.published !== true\) dropNotice\(ctx\.workspace, id, ctx\.now\);/u);
+  assert.equal((publication.match(/dropNotice\(ctx\.workspace, /gu) || []).length, 1);
+  assert.match(publication, /if \(kind === 'notice' && !input\.published\) dropNotice/u);
+  assert.match(dropped, /const mask = workspace\.display\.hidden === true \? \{ hidden: true \} : \{\};/u, "and it keeps the mask");
   assert.match(engagement, /ctx\.workspace\.display = display;/u);
-  // The publish, save and branding commands never touch it.
-  assert.doesNotMatch(preparation.replace(clear, ""), /workspace\.display/u);
+  // The publish, save and branding commands never write it themselves.
+  assert.doesNotMatch(preparation, /workspace\.display/u);
 });

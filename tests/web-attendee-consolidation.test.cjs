@@ -121,6 +121,7 @@ test('the four screens that copied the helpers import the shared ones and keep n
     'app/event/[slug]/engage/EngageClient.tsx': ['randomCommandId', 'readStoredTicket', 'storeTicket', 'clearStoredTicket', 'text', 'asRecord', 'STORAGE_PREFIX'],
     'app/event/[slug]/ticket/TicketView.tsx': ['readStoredTicket', 'storeTicket', 'clearStoredTicket', 'STORAGE_PREFIX'],
     'app/event/[slug]/register/RegisterForm.tsx': ['randomCommandId'],
+    'app/event/[slug]/register/use-application.ts': ['randomCommandId', 'text', 'asRecord'],
     'app/staff/StaffEventWork.tsx': ['randomCommandId'],
     'app/event/[slug]/register/register-data.ts': ['asRecord'],
     'app/event/[slug]/ticket/recovered-ticket.ts': ['prefix'],
@@ -154,7 +155,7 @@ test('the four screens that copied the helpers import the shared ones and keep n
   const hook = read('lib/use-guest-receipts.ts');
   assert.match(hook, /from "\.\/command-id"/u, 'the hook mints ids through the shared command-id module');
   assert.match(hook, /from "\.\/receipt-recovery"/u, 'the hook keeps the one receipt storage key both screens share');
-  assert.match(read('app/event/[slug]/register/RegisterForm.tsx'), /from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/command-id"/u);
+  assert.match(read('app/event/[slug]/register/use-application.ts'), /from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/command-id"/u);
   assert.match(read('app/staff/StaffEventWork.tsx'), /from "\.\.\/\.\.\/lib\/command-id"/u);
   // The published look is parsed once (event-theme) and read by the home.
   assert.match(read('app/event/[slug]/home/HomeShell.tsx'), /readAttendeeTheme\(slug, publicData\.workspace\)/u);

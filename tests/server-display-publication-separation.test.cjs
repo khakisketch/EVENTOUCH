@@ -164,16 +164,17 @@ test('a quiz reveal that explicitly asks for the screen still puts the answer on
   assert.deepEqual([(await f.display()).type, (await f.display()).moduleId], ['quiz', quiz.id]);
 });
 
-test('publishing other notices does not replace a pinned notice, and unpublishing it keeps the pointer', async () => {
+test('publishing other notices does not replace a notice on the screen, and unpublishing that notice takes it off the screen', async () => {
   const f = await fixture();
   const pinned = (await f.ok('notice.save', { title: '고정 공지', body: '본문', published: true })).notice;
   await f.ok('display.set', { type: 'notice', noticeId: pinned.id });
   const before = await f.display();
   await f.ok('notice.save', { title: '다른 공지', body: '본문', published: true });
   assert.deepEqual(await f.display(), before, 'another notice is published');
-  // Unpublishing the pinned notice keeps the pointer (the board falls back to its rotation); only an explicit
-  // display.set {idle} or deleting the notice clears it.
+  // Owner 2026-12-28 (띄운 자리에서 내린다): a notice participants can no longer read leaves the screen too. Keeping the pointer
+  // made the console say it was still shown, and showing the notice again later would have put it back on the wall by itself.
   await f.ok('notice.publish', { id: pinned.id, published: false, expectedVersion: pinned.version });
-  assert.deepEqual(await f.display(), before, 'the pinned notice is unpublished');
-  assert.equal((await f.ok('display.set', { type: 'idle' })).display.type, 'idle');
+  assert.equal((await f.display()).type, 'idle');
+  await f.ok('notice.publish', { id: pinned.id, published: true, expectedVersion: pinned.version + 1 });
+  assert.equal((await f.display()).type, 'idle', 'publishing it again does not put it back on the screen');
 });

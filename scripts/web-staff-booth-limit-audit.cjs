@@ -7,7 +7,7 @@ const { source: axeSource } = require('axe-core');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
-const { typeTicket, holdResults, openRecent, closeSheet, codeField } = require('./audit-staff-direction.cjs');
+const { typeTicket, holdResults, openRecent, closeSheet, codeField, holdResend } = require('./audit-staff-direction.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a new private EVENTOUCH_CAPTURE_ROOT');
@@ -43,12 +43,13 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await context.addCookies([{ ...cookieForContext(fixture, 'staff'), url: fixture.baseUrl }]);
     const page = await context.newPage();
+    await holdResend(page);
     const visits = [];
     const isVisit = request => request.url() === commandUrl && request.method() === 'POST' && request.postDataJSON().command === 'booth.visit';
     page.on('request', request => { if (isVisit(request)) visits.push(request.postDataJSON()); });
     await page.goto(`${fixture.baseUrl}/staff/events/${fixture.eventId}`);
     await holdResults(page);
-    await page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스 인증', exact: true }).click();
+    await page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스', exact: true }).click();
     const selectedBooth = page.locator('#staff-booth');
     await selectedBooth.selectOption(booth.id);
     const ticket = page.getByLabel('티켓 코드', { exact: true });

@@ -166,7 +166,7 @@ async function main() {
 
     phase = 'publication retains its version and request';
     async function publish() {
-      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
       await page.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true }).getByRole('button', { name: '게시하기', exact: true }).click();
     }
     await publish();

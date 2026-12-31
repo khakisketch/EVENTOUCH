@@ -261,6 +261,16 @@ test('existing and explicitly manual reservations are never auto-enqueued', asyn
   assert.equal(db.message('e-1', 'auto').status, 'SENDING');
 });
 
+test('an automatic alimtalk stays reserved until the kakao channel is connected', async () => {
+  const { enqueueDueScheduled } = require('../server/message-maintenance');
+  const db = makeMemoryDb({ 'e-1': workspaceWith([campaign({ channel: 'ALIMTALK', smsFallback: false, scheduleMode: 'AUTO', solapiTemplateId: 'KA1' })]) });
+  const run = (alimtalkReady) => enqueueDueScheduled(db, { now: NOW_ISO, eventIds: ['e-1'], providerKind: 'solapi', alimtalkReady });
+  assert.deepEqual((await run(false)).skippedDue, [{ messageId: 'msg-1', reason: 'ALIMTALK_NOT_CONNECTED' }]);
+  assert.deepEqual([db.message().status, db.outboxSize()], ['SCHEDULED', 0], 'nothing is spent on a send that cannot go out');
+  assert.equal((await run(true)).enqueued, 1);
+  assert.equal(db.message().status, 'SENDING');
+});
+
 test('automatic reservation with an invalid time is never sent', async () => {
   for (const scheduled of ['', '2026-10-23T09:00', '2026-02-30T09:00:00+09:00']) {
     const db = makeMemoryDb({ 'e-1': workspaceWith([campaign({ scheduled })]) });
@@ -301,6 +311,23 @@ test('future-schedules-are-not-due', async () => {
   assert.equal(result.enqueued, 0);
   assert.equal(db.message().status, 'SCHEDULED');
   assert.equal(provider.calls.sendBatch, 0);
+});
+
+test('a-reservation-more-than-an-hour-late-waits-for-the-operator', async () => {
+  // The connection was taken away (or the server was down) at the set time and is back days later.
+  const at = (minutes) => new Date(BASE_NOW - minutes * 60 * 1000).toISOString();
+  const db = makeMemoryDb({ 'e-1': workspaceWith([campaign({ scheduled: at(3 * 24 * 60) })]) });
+  const provider = batchProvider(db);
+  const result = await runMessageMaintenance(db, provider, { enabled: true, autoSendDue: true, now: NOW_ISO });
+  assert.equal(result.enqueued, 0);
+  assert.equal(result.duePending, 1);
+  assert.deepEqual(result.skippedDue, [{ messageId: 'msg-1', reason: 'TOO_LATE' }]);
+  assert.equal(provider.calls.sendBatch, 0);
+  assert.equal(db.message().status, 'SCHEDULED', 'still there, for 「지금 보내기」 or 「예약 취소」');
+  assert.equal(db.state.writes, 0);
+  // A short stop does not lose the message.
+  const soon = makeMemoryDb({ 'e-1': workspaceWith([campaign({ scheduled: at(59) })]) });
+  assert.equal((await runMessageMaintenance(soon, batchProvider(soon), { enabled: true, autoSendDue: true, now: NOW_ISO })).enqueued, 1);
 });
 
 // --- full auto-send loop ---------------------------------------------------------

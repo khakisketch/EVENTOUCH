@@ -39,7 +39,7 @@ test('automatic scheduling rotates past a full batch and leaves legacy reservati
       const id = index === 51 ? 'z-due' : `a-${String(index).padStart(2, '0')}`;
       const workspace = emptyWorkspace();
       workspace.messages = [{ id: `message-${id}`, title: '합성 예약', body: '본문', status: 'SCHEDULED',
-        scheduled: index < 50 ? '2999-01-01T00:00:00Z' : '2020-01-01T00:00:00Z',
+        scheduled: index < 50 ? '2999-01-01T00:00:00Z' : '2026-10-31T23:30:00Z',
         ...(index === 50 ? {} : { scheduleMode: 'AUTO', autoScheduleIntent: 'confirmed-v1' }), simulate: false, deliveries: [], recipientIds: [] }];
       await insertEvent(isolated.database, { id, slug: id, orgId: LEGACY_ORG,
         payload: { id, slug: id, name: '합성 행사', stage: 'LIVE' }, workspace });

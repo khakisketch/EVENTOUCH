@@ -646,6 +646,25 @@ test('person-draw-honors-groups-tiers-and-program-overlap-with-single-rewards', 
   });
   assert.equal(tierMismatch.status, 400);
 
+  // 등급표: 「1등 | 상품 이름 | 인원」. 상품 이름은 선택이며, 잘못된 줄은 저장되지 않는다.
+  for (const [label, tiers] of [
+    ['빈 등급 이름', [{ name: '  ', prize: '노트북', count: 3 }]],
+    ['음수 인원', [{ name: '1등', prize: '노트북', count: -1 }, { name: '2등', count: 4 }]],
+    ['0명', [{ name: '1등', count: 0 }, { name: '2등', count: 3 }]],
+    ['인원 상한 초과', [{ name: '1등', count: 10001 }]],
+    ['소수 인원', [{ name: '1등', count: 1.5 }, { name: '2등', count: 1.5 }]],
+    ['21개 등급', Array.from({ length: 21 }, (_, i) => ({ name: `${i + 1}등`, count: 1 }))],
+  ]) {
+    const bad = await operator(event, 'draw.program.save', { id: `bad-tier-${suffix}`, name: label, quota: 3, moduleId: module.id, prizeTiers: tiers });
+    assert.equal(bad.status, 400, `${label}: ${JSON.stringify(bad.json)}`);
+  }
+  const prized = await operator(event, 'draw.program.save', {
+    id: `prized-${suffix}`, name: '상품 이름 추첨', quota: 4, moduleId: module.id, status: 'OPEN', overlap: 'NONE',
+    prizeTiers: [{ name: '1등', prize: '노트북', count: 1 }, { name: '2등', prize: '상품권', count: 3 }],
+  });
+  assert.equal(prized.status, 200, JSON.stringify(prized.json));
+  assert.deepEqual(prized.json.program.prizeTiers, [{ name: '1등', prize: '노트북', count: 1 }, { name: '2등', prize: '상품권', count: 3 }]);
+
   const runId = commandId();
   const run = await operator(event, 'draw.program.run', { id: saved.json.program.id }, { id: runId });
   assert.equal(run.status, 200, JSON.stringify(run.json));
@@ -666,6 +685,12 @@ test('person-draw-honors-groups-tiers-and-program-overlap-with-single-rewards', 
 
   // Quota met → further runs refuse instead of over-drawing.
   assert.equal((await operator(event, 'draw.program.run', { id: saved.json.program.id })).status, 409);
+
+  // 상품 이름이 있는 등급은 당첨 공개·경품 이름에 「1등 노트북」으로 나간다(중복 허용 추첨이라 앞선 당첨과 무관).
+  const prizedRun = await operator(event, 'draw.program.run', { id: prized.json.program.id, count: 1 });
+  assert.equal(prizedRun.status, 200, JSON.stringify(prizedRun.json));
+  assert.equal(prizedRun.json.winners.length, 1);
+  assert.equal(prizedRun.json.winners[0].tier, '1등 노트북');
 });
 
 test('company-draw-selects-distinct-companies-and-waits-for-explicit-recipient', async () => {
@@ -810,6 +835,7 @@ test('ticket-projection-exposes-safe-vote-and-roulette-views-behind-feature-gate
   assert.equal(roulette.startsAt, null);
   assert.equal(roulette.endsAt, null);
   assert.equal(roulette.open, true);
+  assert.equal(roulette.ended, false);
   assert.deepEqual(roulette.prizes, [
     { id: roulette.prizes[0].id, tier: 1, label: '휠1등' },
     { id: roulette.prizes[1].id, tier: 2, label: '참가상' },
@@ -836,6 +862,19 @@ test('ticket-projection-exposes-safe-vote-and-roulette-views-behind-feature-gate
   assert.equal(soldOut.status, 200);
   assert.equal(soldOut.json.workspace.rouletteView.open, false);
   assert.equal(soldOut.json.workspace.rouletteView.status, 'OPEN');
+  assert.equal(soldOut.json.workspace.rouletteView.ended, true, 'nothing is left to win');
+
+  // Closed by the operator: over for attendees only if somebody spun. One stored CLOSED before it was ever opened has not begun.
+  const endedAfter = async (change) => {
+    const ws = await readWorkspace(event.id);
+    change(ws);
+    await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+    return (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}/ticket`, { bearer: people[1].ticket })).json.workspace.rouletteView.ended;
+  };
+  const refill = (ws) => { ws.rouletteConfig.prizes[0].quantity = 5; };
+  assert.equal(await endedAfter((ws) => { refill(ws); ws.rouletteConfig.status = 'CLOSED'; }), true);
+  assert.equal(await endedAfter((ws) => { ws.rouletteResults = []; }), false);
+  assert.equal(await endedAfter((ws) => { ws.rouletteConfig.status = 'OPEN'; ws.rouletteConfig.endsAt = '2020-01-01T00:00:00.000Z'; }), true, 'its time has passed');
 });
 
 test('lucky numbers can fill every remaining number without duplicates', async () => {

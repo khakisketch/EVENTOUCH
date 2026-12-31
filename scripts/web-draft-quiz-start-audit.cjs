@@ -38,7 +38,7 @@ async function main() {
       const row=page.locator('li').filter({has:page.getByRole('heading',{name:quiz.title,exact:true})}).first();
       const count=bodies.length; const before=(await snapshot()).display;
       await row.getByRole('button',{name:'시작',exact:true}).click();
-      const confirm=row.getByRole('group',{name:'실행 확인'});
+      const confirm=row.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
       assert.match(await confirm.innerText(), /현재 송출:/);
       assert.equal(bodies.length,count); assert.equal((await snapshot()).modules.find(m=>m.id===quiz.id).status,'DRAFT');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);

@@ -5,23 +5,25 @@ import ProductButton from "../ui/ProductButton";
 import ValidatedForm from "../ui/ValidatedForm";
 import NameTagPrint, { NAMETAG_PAPERS, readNameTagPreferences, saveNameTagPreference, type NameTagIdentity, type NameTagPaper } from "../ui/NameTagPrint";
 import { SUFFIX_GAP_MS, createScanBuffer, fieldScanAction, type ScanMeta } from "./scanner-input";
+import { deskForDirection, readDeviceDesk, readDevicePreferences, rememberDeviceDesk, saveDevicePreferences } from "./device-desk";
 import { DESK_HOLD_REFUSED_NOTICE, deskHoldActive, deskHoldNote, deskHoldStep } from "./desk-hold";
 import { useDeskShortcuts, type DeskKeyName } from "./desk-shortcuts";
 import DeskRecentPanel from "./DeskRecentPanel";
 import { maskPhone, registrationTypeLabel, useDeskParticipant } from "./use-desk-participant";
 import { deskCounts } from "./desk-counts";
 import { ArrivalList, ArrivalNow, ArrivalPrinter, sendDeskCommand, useCurrentArrival, useDeskArrivals, type DeskArrival } from "./DeskArrivals";
-import DeskPoster from "../console/events/[id]/operations/DeskPoster";
+import { GatePosters } from "../console/events/[id]/operations/DeskPoster";
 import { useConsoleDraftGuard } from "../console/console-draft-guard";
 
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import ProductLink from "../ui/ProductLink";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import QRCode from "react-qr-code";
 import { loginHrefForLocation } from "../auth-redirect";
-import { buildStaffScopes, resolveStaffScopeId, type StaffScope } from "./staff-scope";
+import { boothModeOf, buildStaffScopes, checksTaken, consoleScope, resolveStaffScopeId, type StaffScope } from "./staff-scope";
 import { readStaffBootstrap, staffReadErrorMessage } from "./staff-bootstrap";
 import {
   buildCorrectionPending,
@@ -41,10 +43,13 @@ import {
 } from "../../lib/operator-context";
 import { OrganizationContextNotice } from "../OrganizationSwitcher";
 import StaffAccountMenu from "./StaffAccountMenu";
-import { BackIcon, BangIcon, CheckIcon, ClockIcon, CopyIcon, GiftIcon, InfoIcon, KeyIcon, ListIcon, MoreIcon, RefreshIcon, XIcon } from "../console/console-ui/ConsoleIcons";
+import { BackIcon, BangIcon, CheckIcon, ClockIcon, CopyIcon, GiftIcon, InfoIcon, KeyIcon, ListIcon, MoreIcon, RefreshIcon, SearchIcon, UserPlusIcon, XIcon } from "../console/console-ui/ConsoleIcons";
+import RowMenu, { type RowMenuItem } from "../console/console-ui/RowMenu";
+import Switch from "../console/console-ui/Switch";
 import { CameraIcon } from "./StaffIcons";
 import { StaffNote, StaffPill, type StaffPillTone } from "./StaffStatus";
 import { useOperatorContextSnapshot } from "./use-operator-context";
+import { useLiveReload } from "../../lib/live-changes";
 import { STAFF_OFFLINE_MESSAGE, STAFF_SLOW_MESSAGE, useStaffConnection } from "./use-staff-connection";
 import { useEventReceipts } from "../../lib/use-event-receipts";
 import { forgetOperatorReceipt } from "../../lib/operator-receipts";
@@ -54,9 +59,11 @@ import { readServerClock, type ServerClock } from "../../lib/server-clock";
 import { randomCommandId } from "../../lib/command-id";
 import prizeStyles from "./staff-event-work.module.css";
 import cameraStyles from "../camera-scan.module.css";
-import ConsoleDialog from "../console/console-ui/ConsoleDialog";
+import ConsoleDialog, { DialogsHeldContext } from "../console/console-ui/ConsoleDialog";
 import ConsoleEmptyState from "../console/console-ui/ConsoleEmptyState";
+import { useActionConfirm } from "../console/console-ui/useActionConfirm";
 import { playScanFeedback, primeScanFeedback, type ScanTone } from "./scan-feedback";
+import { resendableStatus, scanAnswerMs, scanResendDelay } from "./scan-resend";
 
 // The scanner (and its decoder) loads only when the operator opens it: the
 // field screen never pays for jsQR until the first scan.
@@ -113,6 +120,8 @@ class SettledRewardError extends Error {
     super(message);
   }
 }
+/** 서버의 REWARD_DESK_CHANGED와 같은 말. */
+const REWARD_DESK_ONLY = "받고 있는 퇴장 출입구에서만 경품을 처리할 수 있습니다.";
 class RewardContextError extends Error {
   constructor(message: string, readonly reason: "desk" | "identity") { super(message); }
 }
@@ -138,7 +147,7 @@ function StaffIdentityHandoff({
   const [copyStatus, setCopyStatus] = useState("");
   const fallbackRef = useRef<HTMLTextAreaElement>(null);
   const person = candidate.person;
-  const company = person.company.trim() || "소속 미입력";
+  const company = person.company.trim() || "소속 없음";
   const handoffPath = `/console/events/${encodeURIComponent(eventId)}/participants`;
   const handoffText = [
     "현장 참가자 확인 요청",
@@ -189,6 +198,10 @@ function canHandOutReward(reward: DeskReward): boolean {
   const method = reward.method.trim().toUpperCase();
   return !method || method === "ONSITE";
 }
+/** 퇴장하는 사람을 세울 경품인지: 지금 건넬 것과 확인이 필요한 것. 이미 받았거나 취소된 것, 운영자가 따로 보내는 기프티콘은 세우지 않는다. */
+function awaitsHandout(reward: DeskReward): boolean {
+  return canHandOutReward(reward) && reward.status !== "RECEIVED" && reward.status !== "CANCELLED";
+}
 
 type RewardParticipant = { id: string; name: string; company: string; verificationId: string; ticket: string };
 type DeskParticipant = { id: string; name: string; company: string; group: string; status: string; inside: boolean | null; everIn: boolean | null; attendanceReview: boolean | null };
@@ -212,6 +225,8 @@ type PendingScan = {
   place: ScanPlace;
   targetLabel?: string;
   uncertain: boolean;
+  firstSentAt: number;
+  sends: number;
 };
 
 const SCAN_HISTORY_NOTICES = {
@@ -225,7 +240,7 @@ type ScanRecordStatus = keyof typeof SCAN_HISTORY_NOTICES;
 type ScanResult =
   | { kind: "idle" }
   | { kind: "ok"; participantId: string; name: string; action: string; reentry: boolean; booth?: string; place: ScanPlace; checkId?: string; correctionChanged?: true; recordStatus?: ScanRecordStatus; stampGoalPrize?: string }
-  | { kind: "failed"; message: string; uncertain: boolean; place: ScanPlace; requestTicket: string; requestTarget?: string; deskRefreshRequired?: boolean; sourceRefreshRequired?: boolean; manualRefreshRequired?: boolean; boothLimitReached?: boolean; alreadyIn?: boolean; alreadyOut?: boolean; alreadyName?: string; alreadyAt?: string; attendanceReviewRequired?: boolean; eligibilityReviewRequired?: boolean; admissionHold?: { waiting: boolean; canApprove?: boolean; name?: string; company?: string; code?: string }; signedOut?: boolean };
+  | { kind: "failed"; message: string; uncertain: boolean; place: ScanPlace; requestTicket: string; requestTarget?: string; resendIn?: number | null; resent?: boolean; deskRefreshRequired?: boolean; sourceRefreshRequired?: boolean; manualRefreshRequired?: boolean; boothLimitReached?: boolean; alreadyIn?: boolean; alreadyOut?: boolean; alreadyName?: string; alreadyAt?: string; attendanceReviewRequired?: boolean; eligibilityReviewRequired?: boolean; admissionHold?: { waiting: boolean; canApprove?: boolean; name?: string; company?: string; code?: string }; signedOut?: boolean };
 
 function parseRewardList(value: unknown): DeskReward[] | null {
   if (!Array.isArray(value)) return null;
@@ -292,6 +307,7 @@ function admissionHoldDetails(value: unknown, code = ""): { waiting: boolean; ca
 
 // How often an idle, visible desk screen re-reads its staff scope (HD8).
 const DESK_POLL_MS = 15000;
+const SCAN_RESENDING_MESSAGE = "연결되면 저절로 이어집니다.";
 
 function deskFromAddress(): { id: string; direction: DeskDirection | null } {
   const query = new URLSearchParams(window.location.search);
@@ -314,8 +330,12 @@ function forgetConfirmedDirection(id: string) {
 }
 
 // The console's 출입 관리 opens straight onto one desk: the first running entry desk, else the
-// first running one. Nothing is kept on the device; the address carries the choice on reload.
+// first running one. A computer that already worked here goes back to its own desk (HD9); on
+// reload the address carries the choice.
 function mainDesk(scope: StaffScope) {
+  const own = readDeviceDesk(scope.eventId);
+  const ownDesk = own.as ? scope.desks.find((desk) => desk.id === own[own.as as "IN" | "OUT"] && desk.open !== false && desk.action === own.as) : undefined;
+  if (ownDesk) return ownDesk;
   const running = scope.desks.filter((desk) => desk.open !== false);
   return running.find((desk) => desk.action === "IN") ?? running[0] ?? scope.desks[0];
 }
@@ -342,6 +362,12 @@ function identityKey(person: Pick<DeskParticipant, "name" | "company">): string 
 
 // The browser cannot tell whether a printer is attached, so automatic printing starts off and
 // only a staff member who turned it on on this computer keeps it on.
+const KIOSK_PRINT_STEPS = [
+  "이 컴퓨터의 기본 프린터를 명찰 프린터로 정합니다.",
+  "Chrome을 모두 닫습니다.",
+  "Chrome 바로가기의 속성에서 「대상」 맨 뒤에 한 칸 띄고 --kiosk-printing 을 붙입니다.",
+  "그 바로가기로 다시 엽니다. 행사 전에 실제 프린터로 한 장 뽑아 보세요.",
+] as const;
 const AUTO_PRINT_OFF_HINT = "명찰 프린터가 연결된 컴퓨터에서만 켜세요.";
 const AUTO_PRINT_ON_HINT = "이 컴퓨터의 기본 프린터로 바로 보냅니다. 프린터가 없으면 끄세요.";
 
@@ -440,7 +466,7 @@ function ScannerKeys({ onScan, onFieldScan }: { onScan: (code: string) => void; 
       if (target instanceof HTMLTextAreaElement ||
           (target instanceof HTMLInputElement && (target.id === "staff-ticket" || target.id === "reward-lookup-ticket" ||
             target.id === "staff-manual-search" || target.id === "staff-reentry-reason" || target.id === "correct-reason"))) return;
-      // H03: Enter·Tab을 누르고 있어 생기는 되풀이가 「네임택 인쇄」·「다음 참가자」를 연달아 누르지 않게 한다(한 명씩 처리 중에만).
+      // H03: Enter·Tab을 누르고 있어 생기는 되풀이가 「명찰 인쇄」·「다음 참가자」를 연달아 누르지 않게 한다(한 명씩 처리 중에만).
       if (event.repeat && (event.key === "Enter" || event.key === "Tab") && document.querySelector(DESK_HOLD_PANEL)) { event.preventDefault(); return; }
       misread = false;
       const code = read(event);
@@ -465,17 +491,38 @@ function DeskKeys({ enabled, handlers }: { enabled: boolean; handlers: Partial<R
 
 // 한 명씩 처리 중 주 동작 버튼이 바뀌거나(인쇄 → 다음 참가자) 다시 켜지면(자동 출력 대기 → 전송) 포커스가 몸통에 떨어져 있을 때 새 주 동작으로 옮긴다.
 // 조기 return 뒤에서 훅을 늘리지 않으려고 작은 컴포넌트로 둔다.
-function HoldFocus({ stepKey, result, target, onRelease }: { stepKey: string; result: unknown; target: React.MutableRefObject<HTMLButtonElement | null>; onRelease: () => void }) {
+function HoldFocus({ stepKey, result, panel, target, onRelease }: { stepKey: string; result: unknown; panel: React.RefObject<HTMLElement | null>; target: React.MutableRefObject<HTMLButtonElement | null>; onRelease: () => void }) {
   // 보류가 어떤 길로든 끝나면(다음 참가자, 정정, 키오스크 전환, 데스크 변경) 남은 거절 안내를 지운다.
   useEffect(() => { if (!stepKey) onRelease(); }, [stepKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!stepKey) return;
     const node = target.current;
-    if (!node || node.disabled) return;
     const active = document.activeElement;
     if (active && active !== document.body && active !== node) return;
-    node.focus({ preventScroll: true });
-  }, [stepKey, result, target]);
+    showHeld(panel.current);
+    if (node && !node.disabled) node.focus({ preventScroll: true });
+  }, [stepKey, result, panel, target]);
+  return null;
+}
+
+/** 붙잡고 있는 결과의 이름을 보이게 한다. 휴대폰에서는 페이지가 움직인다: 아래에 붙은 버튼 줄이 이름을 가리지 않을 만큼만, 이미 다 보이면 그대로. */
+function showHeld(panel: HTMLElement | null) {
+  if (!panel) return;
+  panel.scrollTop = 0;
+  panel.scrollIntoView({ block: panel.getBoundingClientRect().top < 0 ? "start" : "nearest", behavior: "instant" });
+}
+
+// 경품 하나를 건네면 누르던 버튼이 사라진다. 갈 곳을 잃은 포커스를 남은 경품의 버튼으로, 다 건넸으면 「다음 참가자」로 옮긴다.
+function PrizeFocus({ left, next }: { left: number; next: React.MutableRefObject<HTMLButtonElement | null> }) {
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (left && active && active !== document.body) return;
+      const button = left ? next.current?.closest('[role="dialog"]')?.querySelector<HTMLButtonElement>("li button:not(:disabled)") : null;
+      (button ?? next.current)?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [left, next]);
   return null;
 }
 
@@ -484,8 +531,26 @@ function ScanFeedback({ tone, enabled }: { tone: ScanTone; enabled: boolean }) {
   return null;
 }
 
-// `embedded` is the console's 출입 관리 screen: same work, light face, no staff header.
-export type EmbeddedDesk = { slug: string; publicBase: string | null; setupHref: string };
+// Sends an unanswered scan again by itself (see scan-resend.ts): after its wait, or at once when the device comes back
+// online. A small component, so no hook is added after the early returns.
+function ScanResend({ wait, paused, onSend }: { wait: number; paused: boolean; onSend: () => void }) {
+  const sendRef = useRef(onSend); sendRef.current = onSend;
+  useEffect(() => {
+    if (paused) return;
+    const send = () => sendRef.current();
+    const timer = window.setTimeout(send, wait);
+    window.addEventListener("online", send);
+    return () => { window.clearTimeout(timer); window.removeEventListener("online", send); };
+  }, [wait, paused]);
+  return null;
+}
+
+// `embedded` is the console's 입장·퇴장 screen: same work, light face, no staff header.
+export type EmbeddedDesk = {
+  slug: string; publicBase: string | null; setupHref: string;
+  /** 제목 줄의 ⋯ 자리와, 그 안에 함께 넣을 것(입장·퇴장 화면이 정한다). */ menuSlot?: HTMLElement | null; menuItems?: RowMenuItem[];
+  /** 현장 등록 주소. 권한이 없으면 없다. */ onsiteHref?: string | null;
+};
 
 export default function StaffEventWork({ eventId, embedded }: { eventId: string; embedded?: EmbeddedDesk }) {
   const router = useRouter();
@@ -585,12 +650,16 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }, []);
   // Other sheets and field preferences. Sheets open only on demand; the scan
   // screen itself carries no list or form.
-  const [sheet, setSheet] = useState<null | "code" | "recent" | "correct" | "rewards" | "arrivals" | "more">(null);
+  const [sheet, setSheet] = useState<null | "code" | "recent" | "correct" | "rewards" | "arrivals" | "more" | "kiosk">(null);
   // The last successful scan stays correctable after the result hands itself
   // back to the camera: the correction opens from 최근 처리.
   const [lastScan, setLastScan] = useState<Extract<ScanResult, { kind: "ok" }> | null>(null);
   const [soundOn, setSoundOn] = useState(true);
   const [autoNext, setAutoNext] = useState(true);
+  // 노트북 데스크의 결과도 스스로 넘기기로 했는지(받기 설정). 끄면 「다음 참가자」를 누를 때까지 남는다(HD1).
+  const [deskAuto, setDeskAuto] = useState(false);
+  const changeSound = (on: boolean) => { setSoundOn(on); saveDevicePreferences({ sound: on }); };
+  const changeAutoNext = (on: boolean) => { setAutoNext(on); setDeskAuto(on); saveDevicePreferences({ auto: on }); };
   // Laptop desk (2026-11-25): at 1024px and up the screen adds a side panel, keeps a result
   // until the next ticket, and can print the name tag by itself.
   const [wide, setWide] = useState(false);
@@ -612,6 +681,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     const saved = readNameTagPreferences();
     setAutoPrint(saved.auto);
     setPaper(saved.paper);
+    const device = readDevicePreferences();
+    setSoundOn(device.sound);
+    setDeskAuto(device.auto);
     const media = window.matchMedia("(min-width: 1024px)");
     const pointer = window.matchMedia("(pointer: fine)");
     const phone = window.matchMedia("(max-width: 768px)");
@@ -634,6 +706,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // Tags this tab already printed from the list: scanning that person's pass must not print again.
   const printedParticipantsRef = useRef(new Set<string>());
   const [phoneLinkOpen, setPhoneLinkOpen] = useState(false);
+  const [posterOpen, setPosterOpen] = useState(false);
   // 입장/퇴장 switch (owner decision 2026-11-25): one desk, and the switch decides what every scan means.
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState("");
@@ -646,6 +719,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // Desk mode only: no request at all on kiosk and tablet. Called here, above the loading and error returns, so the hook order never changes between renders.
   const deskInfo = useDeskParticipant(deskMode === "desk" && result.kind === "ok" && result.action !== "STAMP" && !historicalScan && !result.correctionChanged && deskId && arrivalAssignment
     ? { eventId: targetEventId, deskId, assignmentId: arrivalAssignment, participantId: result.participantId } : null);
+  // 경품을 건넸다고 기록하기 전에 묻는 창. 누르는 순간의 화면 상태로 실행하도록 최신 함수를 부른다.
+  const rewardAsk = useActionConfirm();
+  const collectRewardRef = useRef<(reward: DeskReward, personId: string) => void>(() => {});
   // A desk without name tags may be a phone: someone there still has to confirm each arrival.
   const arrivalsOn = (wide || arrivalDesk?.nametag === false) && task === "desk" && scope?.stage === "LIVE" &&
     arrivalDesk?.action === "IN" && arrivalDesk.open !== false;
@@ -700,6 +776,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const [rewardEnabled, setRewardEnabled] = useState(false);
   const [rewardTarget, setRewardTarget] = useState<RewardParticipant | null>(null);
   const [targetRewards, setTargetRewards] = useState<DeskReward[]>([]);
+  // 퇴장을 찍은 사람이 받을 경품은 스스로 뜨는 창으로 보인다(소유자 2026-12-29). ✕로 닫거나 응답을 모르게 되면 결과 아래의 자세한 자리로 돌아간다.
+  const [prizeView, setPrizeView] = useState<"none" | "page" | "window">("none");
+  const prizeDoneRef = useRef<HTMLButtonElement | null>(null);
   const [rewardDataLoaded, setRewardDataLoaded] = useState(false);
   const [rewardLookupTicket, setRewardLookupTicket] = useState("");
   const [rewardLookupLoading, setRewardLookupLoading] = useState(false);
@@ -713,6 +792,11 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const [rewardError, setRewardError] = useState<string | null>(null);
   const [rewardDeskError, setRewardDeskError] = useState<string | null>(null);
   const [rewardNotice, setRewardNotice] = useState<string | null>(null);
+  /** 경품 요청을 거절당한 뒤 이어서 쓸 칸이나 버튼. 잠겼던 칸이 다시 열린 화면이 그려진 뒤에 초점을 옮긴다: 다음 프레임에 맞추면 아직 잠겨 있을 때가 있다. */
+  const [rewardFocus, setRewardFocus] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    if (rewardFocus && document.activeElement === document.body) document.getElementById(rewardFocus.id)?.focus();
+  }, [rewardFocus]);
   const pendingRewardCommandsRef = useRef(new Map<string, { id: string; uncertain: boolean; command: "reward.lookup" | "reward.collect"; payload: Record<string, unknown> }>());
   const eventReceipts = useEventReceipts(targetEventId);
   // Connection strip (audit S3): informs only, never changes scan handling.
@@ -722,7 +806,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const [receiptRefreshing, setReceiptRefreshing] = useState(false);
   const receiptRefreshRef = useRef(false);
   const appliedReceiptQueueRef = useRef<AppliedReceiptDetail[]>([]);
-  const [receiptNotice, setReceiptNotice] = useState("");
+  /** about: 이 말이 가리키는 요청. 그 요청이 끝나 목록에서 사라지면 말도 함께 거둔다. */
+  const [receiptNotice, setReceiptNotice] = useState<{ text: string; about?: string } | null>(null);
   const [scanStatusChecking, setScanStatusChecking] = useState(false);
   const currentEventRef = useRef(targetEventId); currentEventRef.current = targetEventId;
   const ownReceiptIds = new Set([pendingScanRef.current?.commandId, pendingCorrectRef.current?.commandId, ...[...pendingRewardCommandsRef.current.values()].map((entry) => entry.id)]);
@@ -1018,7 +1103,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       );
       const viewerRole = (state.viewer as { role?: unknown } | undefined)?.role;
       setOperatorViewer(viewerRole === "AGENCY" || viewerRole === "MANAGER");
-      const next = scopes.find((item) => item.eventId === targetEventId) ?? null;
+      const found = scopes.find((item) => item.eventId === targetEventId) ?? null;
+      const next = found && embedded ? consoleScope(found) : found;
       if (!next) {
         lastLoadedScopeRef.current = null;
         // Assignment revoked, wrong event, or signed in as an operator
@@ -1044,6 +1130,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       }
       const start = silent ? undefined : initialDesk(next);
       noteDeskDirections(next, !silent, start);
+      const startDirection = deskDirection(start?.action);
+      if (start && startDirection && next.operator) rememberDeviceDesk(next.eventId, start.id, startDirection);
       setScope(next);
       // 행사 단위 조용한 읽기(HD8) 응답에는 서버 시각이 없다. 시각을 모르는 읽기로 앞서 맞춘 부스 시계를 지우지 않는다.
       if (clock || !quiet) setServerClock(clock);
@@ -1091,10 +1179,13 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         // The console's "이 기기에서 열기" link (and a reload of this tab) names the desk.
         setDeskId(start?.id ?? "");
         setMissingDeskId(start ? "" : addressDeskMissing(next));
-        setBoothId("");
-        // Console (H0·H8): with no desk running, a STAFF-mode booth is the work this screen was opened for.
-        const consoleBoothFirst = Boolean(embedded) && next.stampMode === "STAFF" && next.booths.length > 0 && !next.desks.some((desk) => desk.open !== false);
-        setTask(next.desks.length && !consoleBoothFirst ? "desk" : "booth");
+        // 부스 설정의 「티켓 찍기」는 주소로 부스를 정해서 연다.
+        const addressBooth = embedded ? new URLSearchParams(window.location.search).get("booth") : null;
+        const openBooth = next.booths.find((booth) => booth.id === addressBooth)?.id ?? "";
+        setBoothId(openBooth);
+        // Console (H0·H8): with no desk running, a booth confirmed by staff is the work this screen was opened for.
+        const consoleBoothFirst = Boolean(embedded) && next.booths.length > 0 && !next.desks.some((desk) => desk.open !== false);
+        setTask(!openBooth && next.desks.length && !consoleBoothFirst ? "desk" : "booth");
         setResult({ kind: "idle" });
         setManualQuery("");
         setRewardTarget(null);
@@ -1137,7 +1228,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     rewardRequestRef.current = null;
     pendingCorrectRef.current = null;
     setCorrectUnknown(false);
-    setReceiptNotice(""); setReceiptRefreshNeeded(false); setReceiptRefreshing(false); receiptRefreshRef.current = false; appliedReceiptQueueRef.current = [];
+    setReceiptNotice(null); setReceiptRefreshNeeded(false); setReceiptRefreshing(false); receiptRefreshRef.current = false; appliedReceiptQueueRef.current = [];
     setRewardTarget(null);
     setTargetRewards([]);
     setRewardDataLoaded(false);
@@ -1188,6 +1279,14 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     };
   }, []);
 
+  // HD10 (owner 2026-12-28): what another laptop or phone did shows here within a second or two, never after an F5. The same
+  // quiet read as above, asked for by the change itself; it waits while this screen is in the middle of something.
+  useLiveReload(targetEventId, () => load(true, undefined, true).then((ok) => { if (ok) lastQuietLoadOkRef.current = Date.now(); return ok; }), {
+    always: true, gapMs: 1000,
+    held: () => loading || refreshing || switching || submitting || correcting || confirmingDirection || !scope || entryMode === "roster"
+      || arrivalBusy || rewardCollectingId !== null || quietBlocked(),
+  });
+
   // A reload keeps only a scoped pointer. Do not start a new staff task until
   // its status is checked or explicitly dismissed and the assignment and
   // recent records have been read again.
@@ -1225,7 +1324,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       // identify the booth, so keep the frozen scan until replay verifies the
       // returned visit against the request instead of silently clearing it.
       if ((scanMatch && scan?.command === "booth.visit") || rewardEntry) {
-        setReceiptNotice(rewardEntry ? "경품 대상을 확인하려면 아래에서 같은 요청을 다시 확인하세요." : "대상 확인을 위해 아래에서 같은 요청을 다시 확인하세요.");
+        setReceiptNotice({ text: rewardEntry ? "경품 대상을 확인하려면 아래에서 같은 요청을 다시 확인하세요." : "대상 확인을 위해 아래에서 같은 요청을 다시 확인하세요.", about: detail.commandId });
         return;
       }
       const selectedEvent = targetEventId;
@@ -1235,7 +1334,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         if (currentEventRef.current !== selectedEvent) return;
         if (!ok) {
           if (!appliedReceiptQueueRef.current.some((entry) => entry.commandId === detail.commandId)) appliedReceiptQueueRef.current.push(detail);
-          setReceiptRefreshNeeded(true); setReceiptNotice("서버 처리는 확인됐지만 업무 정보를 갱신하지 못했습니다. 업무 정보를 다시 확인하세요."); return;
+          setReceiptRefreshNeeded(true); setReceiptNotice({ text: "서버 처리는 확인됐지만 업무 정보를 갱신하지 못했습니다. 업무 정보를 다시 확인하세요." }); return;
         }
         refreshed = true;
         if (scanMatch && scan && pendingScanRef.current?.commandId === scan.commandId) {
@@ -1245,7 +1344,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             setTicket((current) => current === scannedTicket ? "" : current);
           }
           else setManualQuery("");
-          setResult({ kind: "idle" }); setReceiptNotice("서버 처리를 확인했습니다. 최신 현장 기록을 확인하세요.");
+          setResult({ kind: "idle" }); setReceiptNotice({ text: "서버 처리를 확인했습니다. 최신 현장 기록을 확인하세요." });
         }
         if (correctionMatch && correction && pendingCorrectRef.current?.commandId === correction.commandId) {
           pendingCorrectRef.current = null; setCorrectUnknown(false); setCorrectReason(""); setResult({ kind: "idle" });
@@ -1331,7 +1430,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // (mode switched to SELF, booths gone), the desk work returns so exits and arrivals keep following `task`.
   useEffect(() => {
     if (!embedded || task !== "booth" || !scope || !scope.desks.length) return;
-    if (scope.stampMode !== "STAFF" || !scope.booths.length) setTask("desk");
+    if (!scope.booths.length) setTask("desk");
   }, [embedded, task, scope]);
 
   // After a successful scan the next step is the "다음 참가자" button in the
@@ -1375,7 +1474,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       <section className={prizeStyles.consoleState}>
         <p role="alert">{loadError ?? "이 행사의 접수 화면을 열 수 없습니다. 현장 운영 권한을 확인하세요."}</p>
         <ProductButton type="button" variant="primary" onClick={() => load()}>다시 불러오기</ProductButton>
-        <ProductLink variant="ghost" href={embedded.setupHref}>접수 설정</ProductLink>
+        <ProductLink variant="ghost" href={embedded.setupHref}>출입구 설정</ProductLink>
       </section>
     );
   }
@@ -1395,7 +1494,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         {orgChanged ? <OrganizationContextNotice confirmLeave={confirmLeaveStaff} /> : null}
         <section className={`staff-workspace state-panel ${prizeStyles.hubState}`}>
           <span className={prizeStyles.hubTile} data-tone="danger" aria-hidden="true"><BangIcon /></span>
-          <p role="alert" className={prizeStyles.hubNote}>{loadError ?? (operatorViewer ? "이 행사에 열 수 있는 데스크가 없습니다. 현장 관리에서 데스크를 만들거나 현장 운영 권한을 확인하세요." : "이 행사에 대한 업무 배정이 없습니다. 운영자에게 문의하세요.")}</p>
+          <p role="alert" className={prizeStyles.hubNote}>{loadError ?? (operatorViewer ? "이 행사에 열 수 있는 출입구가 없습니다. 행사의 「입장·퇴장」에서 출입구를 만들거나, 입장·퇴장 쓰기 권한이 있는지 확인하세요." : "이 행사에 대한 업무 배정이 없습니다. 운영자에게 문의하세요.")}</p>
           <div className={prizeStyles.hubActions}>
             <ProductButton type="button" className="button button-secondary" onClick={() => load()}>
               다시 불러오기
@@ -1424,6 +1523,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }
 
   function clearRewardPanel() {
+    setPrizeView("none");
     setRewardTarget(null);
     setTargetRewards([]);
     setRewardDataLoaded(false);
@@ -1436,7 +1536,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const hasBoothWork = activeScope.booths.length > 0;
   // The console's 현장 관리 receiving screen is the entry desk. Only when booths are confirmed by staff
   // (2026-12-02 H8: staff entry frozen, so the operator does that work here) can the operator pick 부스 too.
-  const embeddedBoothChoice = Boolean(embedded) && hasDeskWork && hasBoothWork && activeScope.stampMode === "STAFF";
+  const embeddedBoothChoice = Boolean(embedded) && hasDeskWork && hasBoothWork;
   const activeTask: "desk" | "booth" = embedded && hasDeskWork && !(embeddedBoothChoice && task === "booth") ? "desk" :
     task === "booth" && hasBoothWork ? "booth" : hasDeskWork ? "desk" : "booth";
   const assignment = activeTask === "desk"
@@ -1453,6 +1553,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const selectedBooth = activeTask === "booth"
     ? activeScope.booths.find((booth) => booth.id === boothId) ?? null
     : null;
+  // The selected booth's own 인증 방식 wins over the event's.
+  const boothMode = boothModeOf(selectedBooth ?? {}, activeScope.stampMode);
   const isExitDesk = activeTask === "desk" && selectedDesk?.action === "OUT";
   const deskClosed = activeTask === "desk" && selectedDesk?.open === false;
   const deskRefreshRequired = activeTask === "desk" && (Boolean(rewardDeskError) || result.kind === "failed" && (result.deskRefreshRequired || result.sourceRefreshRequired));
@@ -1465,8 +1567,12 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // stays in local state while the scanner and its fallback are out of view.
   const boothAvailable = activeScope.stampAvailable && !boothStatusStale && !loadError;
   const scanInputHasWork = activeTask === "desk" ||
-    (activeScope.stampMode !== "SELF" && boothAvailable && !boothLimitReached && (!boothStatus || boothCanAttempt(boothStatus) || Boolean(ticket.trim())));
-  const taskChecks = activeTask === "desk" ? activeScope.checks.filter((check) => check.action !== "STAMP") : [];
+    (boothMode !== "SELF" && boothAvailable && !boothLimitReached && (!boothStatus || boothCanAttempt(boothStatus) || Boolean(ticket.trim())));
+  const deskChecks = activeTask === "desk" ? activeScope.checks.filter((check) => check.action !== "STAMP") : [];
+  // 최근 처리는 모든 노트북이 함께 본다(HD12). 참가자가 보는 화면(키오스크·태블릿)에는 그 출입구를 지난 사람만 둔다.
+  const publicDesk = !embedded && deskMode !== "desk";
+  const recentChecks = activeScope.operator && publicDesk ? deskChecks.filter((check) => check.deskId === deskId) : deskChecks;
+  const sheetChecks = checksTaken(recentChecks, isExitDesk);
   const deskSourcesAvailable = activeScope.participantsAvailable && activeScope.checksAvailable;
   const boothVisits = activeTask === "booth"
     ? activeScope.boothVisits.filter((visit) => !selectedBooth || visit.boothId === selectedBooth.id).slice(0, 10)
@@ -1496,10 +1602,10 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   function arrivalHoldReason(): string {
     if (!arrivalsOn) return "";
     if (!arrivalActionable()) {
-      if (directionReview || confirmingDirection || !directionMatchesView()) return directionChanged ? "바뀐 데스크 방향을 먼저 확인해 주세요." : "데스크 업무 방향을 먼저 확인해 주세요.";
+      if (directionReview || confirmingDirection || !directionMatchesView()) return directionChanged ? "바뀐 출입구 방향을 먼저 확인해 주세요." : "출입구 방향을 먼저 확인해 주세요.";
       if (refreshing) return "도착 목록을 다시 확인하는 중입니다. 잠시 뒤 다시 시도해 주세요.";
       if (pendingScanRef.current || pendingCorrectRef.current || correctUnknown || (result.kind === "failed" && result.uncertain)) return "진행 중인 처리가 먼저 끝나야 합니다.";
-      if (!ready || !selectedDesk || arrivalDesk?.id !== deskId || !assignment) return "데스크 상태를 먼저 확인해 주세요.";
+      if (!ready || !selectedDesk || arrivalDesk?.id !== deskId || !assignment) return "출입구 상태를 먼저 확인해 주세요.";
       if (result.kind !== "idle") return "스캔 결과를 먼저 정리해 주세요.";
       if (arrivals.error || !arrivals.view || arrivals.view.desk.id !== deskId) return "도착 목록을 다시 확인한 뒤 진행해 주세요.";
       if (sessionExpired || arrivals.expired) return "로그인이 만료됐습니다. 다시 로그인한 뒤 진행해 주세요.";
@@ -1509,9 +1615,11 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const ready = activeTask === "desk"
     ? Boolean(assignment && selectedDesk && deskDirection(selectedDesk.action) && !deskClosed && !deskRefreshRequired && !directionReview && !confirmingDirection && deskSourcesAvailable)
     : Boolean(assignment && boothAvailable && !boothLimitReached && boothCanAttempt(boothStatus) && !refreshing);
-  const scanHint = directionReview ? (directionChanged ? "바뀐 데스크 방향을 확인한 뒤 진행하세요." : "데스크 업무 방향을 확인한 뒤 진행하세요.") : activeTask === "desk" && !deskSourcesAvailable ? "참가자 명단과 출입 기록을 확인한 뒤 진행하세요." : deskClosed || deskRefreshRequired ? "데스크 상태를 확인한 뒤 진행하세요." : !ready
-    ? activeTask === "desk" ? "데스크를 먼저 선택하세요." : boothStatus && !boothCanAttempt(boothStatus) ? `선택한 부스가 ${boothStatus} 상태입니다. 운영 중인 부스를 선택하세요.` : "운영 중인 부스를 먼저 선택하세요."
+  const scanHint = directionReview ? (directionChanged ? "바뀐 출입구 방향을 확인한 뒤 진행하세요." : "출입구 방향을 확인한 뒤 진행하세요.") : activeTask === "desk" && !deskSourcesAvailable ? "참가자 명단과 출입 기록을 확인한 뒤 진행하세요." : deskClosed || deskRefreshRequired ? "출입구 상태를 확인한 뒤 진행하세요." : !ready
+    ? activeTask === "desk" ? "출입구를 먼저 선택하세요." : boothStatus && !boothCanAttempt(boothStatus) ? `선택한 부스가 ${boothStatus} 상태입니다. 운영 중인 부스를 선택하세요.` : "운영 중인 부스를 먼저 선택하세요."
     : "카메라로 QR을 스캔하거나 티켓 코드를 입력하세요.";
+  // 아직 고르지 않은 것과 멈춘 것은 다르다: 고르기 전에는 멈췄다고 말하지 않는다.
+  const gateUnchosen = activeTask === "desk" && !selectedDesk && deskSourcesAvailable && !deskClosed && !deskRefreshRequired;
   // Operating context at the action: after any scroll, the operator still
   // sees which desk/booth and action the scan below will commit to. Shown
   // only when the scan is actionable (ready + selected); the select and the
@@ -1545,6 +1653,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const rewardSnapshotCurrent = rewardDataLoaded && !rewardLookupLoading;
   const writeLocked = correctionLocked || orgChanged || assignmentStale || rewardCollectUncertain || receiptLock || receiptRefreshing || rewardLookupLoading || rewardCollectingId !== null;
   const scanUnknown = result.kind === "failed" && result.uncertain && pendingScanRef.current !== null;
+  // The unanswered scan is being sent again by itself: the screen says so instead of asking for a press.
+  const scanResendWait = scanUnknown && result.kind === "failed" ? result.resendIn ?? null : null;
   const manualRefreshRequired = result.kind === "failed" && result.manualRefreshRequired === true;
   const scanControlsLocked = writeLocked || scanUnknown || confirmingDirection;
   const manualSearchTerm = manualQuery.trim().toLocaleLowerCase();
@@ -1573,7 +1683,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     return groups;
   }, new Map<string, ManualHandoffCandidate>()).values()];
 
-  async function submitTicket(code: string, retrySame = false, person?: DeskParticipant) {
+  async function submitTicket(code: string, retrySame = false, person?: DeskParticipant, resent = false) {
     const activeAssignment = assignment;
     // The row button hands over a person from the loaded roster. Only an approved person whose name and
     // company are still unique in that roster goes through; anything else needs the 책임자 check.
@@ -1612,16 +1722,19 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     const commandId = retrySame ? pendingScanRef.current!.commandId : pendingScanIdRef.current.get(attempt) ?? randomCommandId();
     const pending: PendingScan = retrySame ? pendingScanRef.current! : {
       eventId: activeScope.eventId, assignmentId: activeAssignment!.id,
-      command: isDesk ? "check.scan" : "booth.visit", payload, commandId, attempt, place: requestPlace, uncertain: false,
-      targetLabel: manualPerson ? `${manualPerson.name} · ${manualPerson.company || "소속 미입력"}` : undefined,
+      command: isDesk ? "check.scan" : "booth.visit", payload, commandId, attempt, place: requestPlace, uncertain: false, firstSentAt: Date.now(), sends: 0,
+      targetLabel: manualPerson ? `${manualPerson.name} · ${manualPerson.company || "소속 없음"}` : undefined,
     };
     const requestTicket = "ticket" in pending.payload ? pending.payload.ticket : "";
     pendingScanRef.current = pending;
+    pending.sends += 1;
     pendingScanIdRef.current.set(attempt, commandId);
     // Bound the temporary editing lock even when the network stops responding.
     // An abort never proves failure: the retained command ID is used to retry.
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 15000);
+    // The answer itself is given up sooner than the refresh after it: the same request goes out again by itself.
+    const answerTimeout = window.setTimeout(() => controller.abort(), scanAnswerMs(pending.sends));
     try {
       const res = await operatorFetch(`/api/events/${encodeURIComponent(pending.eventId)}/commands`, {
         method: "POST",
@@ -1652,6 +1765,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         rewardVerificationId?: unknown;
         details?: unknown;
       } | null;
+      window.clearTimeout(answerTimeout);
       if (!res.ok) {
         if (res.status === 401) setSessionExpired(true);
         // These verdicts are produced only after the server has locked the
@@ -1666,12 +1780,13 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         const admissionHold = isDesk && res.status === 409 && typeof data?.code === "string" && ADMISSION_HOLD_CODES.includes(data.code);
         const eligibilityReviewRequired = isDesk && res.status === 409 && typeof data?.code === "string" && (["TICKET_STATUS_CONFLICT", "CHECK_OUT_REVIEW_REQUIRED"].includes(data.code) || admissionHold);
         const alreadyOut = isDesk && res.status === 409 && data?.code === "ALREADY_CHECKED_OUT";
-        const uncertain = !deskChanged && !manualChanged && !attendanceReviewRequired && !eligibilityReviewRequired && !sourceUnavailable && (pending.uncertain || res.status >= 500 || [408, 425, 429].includes(res.status));
+        const alreadyIn = isDesk && res.status === 409 && data?.code === "ALREADY_CHECKED_IN";
+        const uncertain = !alreadyIn && !alreadyOut && !deskChanged && !manualChanged && !attendanceReviewRequired && !eligibilityReviewRequired && !sourceUnavailable && (pending.uncertain || res.status >= 500 || [408, 425, 429].includes(res.status));
         if (uncertain) pending.uncertain = true;
         if (!uncertain) {
           pendingScanIdRef.current.delete(attempt);
           pendingScanRef.current = null;
-          if (deskChanged || manualChanged || attendanceReviewRequired || eligibilityReviewRequired || sourceUnavailable) { abandonOperatorAttempt(pending.commandId); forgetOperatorReceipt(pending.commandId); }
+          if (alreadyIn || alreadyOut || deskChanged || manualChanged || attendanceReviewRequired || eligibilityReviewRequired || sourceUnavailable) { abandonOperatorAttempt(pending.commandId); forgetOperatorReceipt(pending.commandId); }
         }
         if (!isDesk && !uncertain && isBoothContextChanged(data?.code)) setBoothStatusStale(true);
         const boothLimitReached = !isDesk && !uncertain && data?.code === "BOOTH_LIMIT_REACHED";
@@ -1681,6 +1796,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           uncertain,
           boothLimitReached,
           alreadyIn: isDesk && res.status === 409 && data?.code === "ALREADY_CHECKED_IN",
+          // Only an answer that never came is sent again; a real refusal waits for the operator.
+          resendIn: uncertain && resendableStatus(res.status) ? scanResendDelay(pending.sends, Date.now() - pending.firstSentAt) : null,
+          resent,
           ...(isDesk && res.status === 409 && data?.code === "ALREADY_CHECKED_IN" ? alreadyInDetails(data?.details) : {}),
           alreadyOut,
           ...(alreadyOut ? alreadyOutDetails(data?.details) : {}),
@@ -1731,6 +1849,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         setTargetRewards(rewards ?? []);
         setRewardDataLoaded(Boolean(verificationId) && rewards !== null);
         if (!rewards) setRewardError("경품 목록을 확인하지 못했습니다. 경품 다시 확인을 눌러주세요.");
+        setPrizeView(!rewards || rewards.some(awaitsHandout) ? "window" : "none");
       }
       // Keep the input protected until the bounded refresh finishes too: the
       // success action must never look available while the busy guard rejects it.
@@ -1753,7 +1872,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       setResult(okResult);
       setLastScan(okResult);
       // 재입장(퇴장했다가 다시 들어온 사람)은 처음 입장 때 명찰을 받았으니 저절로 뽑지 않는다. 이 탭이 뽑은 기억이 없어도
-      // (다른 데스크·새로 고침) 서버가 알려 준 재입장이면 건너뛴다. 잃어버린 명찰은 「네임택 인쇄」로 직접 뽑는다.
+      // (다른 데스크·새로 고침) 서버가 알려 준 재입장이면 건너뛴다. 잃어버린 명찰은 「명찰 인쇄」로 직접 뽑는다.
       setPrintJob(autoPrintRef.current && isDesk && !recordStatus && scanAction === "IN" && participantId && !okResult.reentry &&
           selectedDesk?.nametag !== false && !printedParticipantsRef.current.has(participantId)
         ? { result: okResult, status: "pending" } : null);
@@ -1763,12 +1882,21 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       setManualQuery("");
     } catch {
       pending.uncertain = true;
-      setResult({ kind: "failed", uncertain: true, place: requestPlace, requestTicket, requestTarget: pending.targetLabel, message: pending.targetLabel ? "연결하지 못했습니다. 같은 참가자 요청을 다시 확인하세요." : "연결하지 못했습니다. 같은 업무·티켓으로 다시 시도하세요." });
+      setResult({ kind: "failed", uncertain: true, resendIn: scanResendDelay(pending.sends, Date.now() - pending.firstSentAt), resent, place: requestPlace, requestTicket, requestTarget: pending.targetLabel, message: pending.targetLabel ? "연결하지 못했습니다. 같은 참가자 요청을 다시 확인하세요." : "연결하지 못했습니다. 같은 업무·티켓으로 다시 시도하세요." });
     } finally {
       window.clearTimeout(timeout);
+      window.clearTimeout(answerTimeout);
       scanBusyRef.current = false;
       setSubmitting(false);
     }
+  }
+
+  function resendScan() {
+    const pending = pendingScanRef.current;
+    if (!pending || result.kind !== "failed") return;
+    // A laptop that slept past the limit must not admit someone late: the operator decides from here.
+    if (scanResendDelay(pending.sends, Date.now() - pending.firstSentAt) === null) { setResult({ ...result, resendIn: null }); return; }
+    void submitTicket(result.requestTicket, true, undefined, true);
   }
 
   async function onScan(event: React.FormEvent) {
@@ -1841,7 +1969,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     if (orgChanged) {
       throw new Error("다른 탭에서 조직이 전환됐습니다. 위 안내에서 전환을 먼저 확인하세요.");
     }
-    if (!assignment || activeTask !== "desk") throw new Error("배정된 데스크를 먼저 선택하세요.");
+    if (!assignment || activeTask !== "desk") throw new Error("배정된 출입구를 먼저 선택하세요.");
     const attempt = JSON.stringify([activeScope.eventId, assignment.id, command, payload]);
     let pending = pendingRewardCommandsRef.current.get(attempt);
     if (!pending) { pending = { id: randomCommandId(), uncertain: false, command, payload }; pendingRewardCommandsRef.current.set(attempt, pending); }
@@ -1920,12 +2048,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       setLastScannedTicket("");
       setRewardError(error.message);
     }
-    const recoveryControl = error.reason === "desk" ? "staff-reward-desk-recheck" : "reward-lookup-ticket";
-    window.requestAnimationFrame(() => {
-      if (document.activeElement === document.body && currentEventRef.current === targetEventId) {
-        document.getElementById(recoveryControl)?.focus();
-      }
-    });
+    setRewardFocus({ id: error.reason === "desk" ? "staff-reward-desk-recheck" : "reward-lookup-ticket" });
   }
 
   function rewardLookupRefused() {
@@ -1952,6 +2075,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       if (rewardRequestRef.current !== request || currentEventRef.current !== targetEventId) return;
       setRewardTarget(latest.target);
       setTargetRewards(latest.rewards);
+      setPrizeView((view) => (view === "window" ? view : latest.rewards.length ? "page" : "none"));
       setRewardDataLoaded(true);
       setRewardNotice(refresh ? `${latest.target.name}님의 경품 정보를 다시 확인했습니다.` : `${latest.target.name}님의 경품을 확인했습니다.`);
     } catch (error) {
@@ -1982,11 +2106,19 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       : { participantId: rewardTarget.id, verificationId: rewardTarget.verificationId }, true);
   }
 
-  async function collectReward(reward: DeskReward) {
+  function askCollect(reward: DeskReward, retrying: boolean) {
+    if (!rewardTarget) return;
+    const { id, name } = rewardTarget;
+    if (retrying) { void collectReward(reward, id); return; }
+    rewardAsk.ask({ question: `${name}님이 「${reward.name}」 경품을 받았다고 기록할까요?`, summary: "「수령 완료」로 바뀐 것을 보고 경품을 건네세요.", confirmLabel: "수령 확인", run: () => collectRewardRef.current(reward, id) });
+  }
+  async function collectReward(reward: DeskReward, personId: string) {
+    if (rewardTarget?.id !== personId) return;
     if (rewardRequestRef.current || scanBusyRef.current || pendingScanRef.current || pendingCorrectRef.current || receiptRefreshRef.current || receiptLock) return;
     if (pendingCollection && pendingCollection.payload.id !== reward.id) return;
+    // 묻는 사이에 이 출입구가 멈췄거나 방향이 바뀌었으면 보내지 않고, 서버가 거절할 때와 같은 말로 알린다.
+    if (!pendingCollection && (!isExitDesk || deskClosed)) { invalidateRewardContext(new RewardContextError(REWARD_DESK_ONLY, "desk")); return; }
     if (!rewardTarget?.verificationId || !assignment || !ready || !rewardDataLoaded || !canHandOutReward(reward) || reward.status !== "READY") return;
-    if (!window.confirm(`${rewardTarget.name}님의 “${reward.name}” 수령을 기록할까요? 이번 요청의 수령 완료를 확인한 뒤 경품을 전달하세요.`)) return;
     const request = Symbol("reward-collect");
     rewardRequestRef.current = request;
     setRewardCollectingId(reward.id);
@@ -2015,6 +2147,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         invalidateRewardContext(error);
       } else {
         setRewardError(error instanceof Error ? error.message : "경품 수령 처리를 확인하지 못했습니다.");
+        // 결과를 모르는 요청은 창 밖의 확인 자리(서버 처리 확인 · 확인 중단)에서 풀어야 한다.
+        if ([...pendingRewardCommandsRef.current.values()].some((entry) => entry.uncertain)) setPrizeView("page");
       }
     } finally {
       if (rewardRequestRef.current === request) {
@@ -2133,10 +2267,10 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }
 
   const walkIn = result.kind === "ok" && result.action === "IN" && !result.correctionChanged && !historicalScan;
-  const selfBooth = activeTask === "booth" && activeScope.stampMode === "SELF";
+  const selfBooth = activeTask === "booth" && boothMode === "SELF";
   const cameraMounted = !selfBooth && cameraOpen && ready && !orgChanged && !scanUnknown && !laptop;
   // H03 (docs/design-decisions.md HD1): 노트북·콘솔 데스크 모드는 성공 결과가 「다음 참가자」 전까지 남는다. 휴대폰 카메라 띠·키오스크·태블릿은 지금 그대로.
-  const deskHold = deskHoldActive({
+  const deskHold = !deskAuto && deskHoldActive({
     deskMode, kiosk, activeTask, cameraMounted, resultKind: result.kind,
     action: result.kind === "ok" ? result.action : undefined,
     historicalScan: Boolean(historicalScan), correctionChanged: result.kind === "ok" && result.correctionChanged === true,
@@ -2145,7 +2279,12 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // The prize panel keeps the result open while there is something to hand over, to
   // recheck, or an error to read (a rejected handout clears the target but leaves its message).
   const rewardHold = rewardEnabled && isExitDesk && Boolean(assignment) && result.kind === "ok" && !historicalScan
-    && (rewardTarget ? targetRewards.length > 0 || !rewardDataLoaded || Boolean(rewardError) : Boolean(rewardError) || rewardLookupTicket.trim() !== "");
+    && (rewardTarget ? (prizeView !== "none" && targetRewards.length > 0) || !rewardDataLoaded || Boolean(rewardError) : Boolean(rewardError) || rewardLookupTicket.trim() !== "");
+  const prizesLeft = targetRewards.filter(awaitsHandout).length;
+  // 주황 단추는 하나: 지금 건넬 첫 경품. 나머지는 흰 단추로 두고, 하나를 건네면 다음 것이 주황이 된다.
+  const nextPrizeId = targetRewards.find((reward) => canHandOutReward(reward) && reward.status === "READY")?.id;
+  const prizeWindowOpen = rewardHold && prizeView === "window" && rewardTarget !== null && sheet === null
+    && !rewardCollectUncertain && !correctionLocked && !receiptLock;
   // A plain success carries nothing to read or do: it hands back to the
   // camera by itself (or on a tap). Anything that needs a decision holds.
   const plainSuccess = result.kind === "ok" && !result.correctionChanged && !historicalScan && !correctionLocked && !rewardCollectUncertain
@@ -2190,7 +2329,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const holdNoteInPanel = deskHold && !plainSuccess && !holdOtherDecision && result.kind === "ok"
     && !(result.recordStatus === "UNAVAILABLE" || (activeTask === "desk" && !deskSourcesAvailable));
   // 자동 출력이 인쇄 단계를 지나가면(출력 대기 → 전송) 주 동작 버튼이 바뀌거나 다시 켜진다. 포커스가 몸통에 떨어졌다면 새 주 동작으로 옮긴다.
-  const holdStepKey = deskHold ? `${holdPrint ? "print" : "done"}${printPending ? "-pending" : ""}` : "";
+  // 경품 창을 닫으면 그 목록이 버튼 줄에 붙어 줄이 커진다: 휴대폰에서 이름이 가리지 않게 결과를 다시 들인다.
+  const holdStepKey = deskHold ? `${holdPrint ? "print" : "done"}${printPending ? "-pending" : ""}${rewardHold && !prizeWindowOpen ? "-prizes" : ""}` : "";
   // With the camera on, a plain success is a band at the top and the camera keeps reading, so a
   // line of people is not held up by the result. A new ticket replaces the band; anything that
   // needs a decision, and a name tag print in progress, still take the whole stage and hold.
@@ -2210,6 +2350,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     setCameraOpen(false);
     setResult({ kind: "idle" });
     clearRewardPanel();
+    const direction = deskDirection(activeScope.desks.find((desk) => desk.id === id)?.action);
+    if (direction && activeScope.operator) rememberDeviceDesk(targetEventId, id, direction);
   }
   const scanSuspended = submitting || (result.kind !== "idle" && !successBand) || writeLocked || sheet !== null || entryMode === "roster";
   // On a laptop desk, or while a waiting person is on the card, the camera is one fallback among
@@ -2228,7 +2370,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     if (held || writeLocked || submitting || scanBusyRef.current || pendingScanRef.current || receiptRefreshRef.current || rewardRequestRef.current || printPending || sheet === "correct" || sheet === "rewards" || rewardHold) {
       // 한 명씩 처리 중이면 같은 거절 자리(주 동작 위 패널)·소리·재안내를 쓴다(자동 출력 대기, 정정·경품 창, 경품 보류).
       if (deskHold) refuseHeld();
-      else setScannerNotice("방금 찍은 티켓은 처리하지 않았습니다. 화면의 안내를 먼저 끝낸 뒤 다시 찍어 주세요.");
+      else setScannerNotice(scanResendWait !== null
+        ? "방금 찍은 티켓은 처리하지 않았습니다. 앞 사람 처리가 끝나면 다시 찍어 주세요."
+        : "방금 찍은 티켓은 처리하지 않았습니다. 화면의 안내를 먼저 끝낸 뒤 다시 찍어 주세요.");
       return true;
     }
     // H03: 지금 참가자를 「다음 참가자」로 넘기기 전의 스캔은 줄 세우지 않고 돌려보낸다(자격 문자열을 메모리에 쌓지 않고, 다른 사람에게 늦게 입장이 찍히지 않게).
@@ -2283,7 +2427,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }
   const waiting = arrivalCard.arrival;
   // 노트북 데스크 단축키 (UX 개선 11호): a laptop at a desk, nothing open on top of it. Enter lives on the arrival card.
-  const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen && !deskHold;
+  const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen && !posterOpen && !deskHold;
   const canSwitchDirection = Boolean(selectedDesk && !directionReview && (embedded || operatorViewer) && !switching && !scanControlsLocked && !submitting && !writeLocked);
   // Whether the explicit switched-card confirm applies at all: the embedded console receiving
   // screen only. On /staff the same operator already owns the scan task, so a fast next person
@@ -2301,37 +2445,47 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }
   // IO-D02: a desk scan admits at once, name tag or not. The phone line scan (sending the ticket to a laptop to wait
   // for a handover) is gone; the arrival list (poster arrivals) stays its own path.
+  // HD9: the switch moves this screen to a desk of the other direction. It never turns the shared desk around,
+  // so another laptop at the same desk keeps receiving.
   async function switchDirection(next: "IN" | "OUT") {
     const desk = selectedDesk;
-    // 스태프 계정은 배정된 데스크의 방향을 바꾸지 못한다(desk.save는 현장 운영 권한). 서버가 막기 전에 화면이 먼저 꺼 둔다.
+    // 스태프 계정은 배정된 데스크만 다룬다. 서버가 막기 전에 화면이 먼저 꺼 둔다.
     if (!desk || switching || writeLocked || !operatorViewer) return;
     setSwitching(true);
     setSwitchError("");
-    if (desk.action === next) {
-      // The screen already shows this direction, yet the person pressed it: this screen may be stale
-      // (another screen switched the desk). Read the real state; a changed direction opens the review.
-      const fresh = await load(true);
-      const now = lastLoadedScopeRef.current?.desks.find((item) => item.id === desk.id);
-      if (!fresh) setSwitchError("데스크 상태를 다시 읽지 못했습니다. 연결을 확인하고 다시 눌러 주세요.");
-      else if (deskDirection(now?.action) === next && !deskDirectionReviewsRef.current[desk.id]) setSwitchError(`이미 ${next === "IN" ? "입장" : "퇴장"} 업무입니다.`);
+    // This screen may be stale (a desk was edited in 접수 설정): choose from the real state.
+    const fresh = await load(true);
+    const desks = lastLoadedScopeRef.current?.desks ?? [];
+    const now = deskDirection(desks.find((item) => item.id === desk.id)?.action);
+    if (!fresh) {
+      setSwitchError("출입구 상태를 다시 읽지 못했습니다. 연결을 확인하고 다시 눌러 주세요.");
+      setSwitching(false);
+      return;
+    }
+    if (desk.action === next || now === next) {
+      // Already there, or the desk itself was changed meanwhile: a changed direction opens the review.
+      if (now === next && !deskDirectionReviewsRef.current[desk.id]) setSwitchError(`이미 ${next === "IN" ? "입장" : "퇴장"} 받는 화면입니다.`);
       setSwitching(false);
       return;
     }
     const mode = desk.mode || "desk";
-    const sent = await sendDesk("desk.save", "", {
-      id: desk.id, name: desk.name, action: next, mode, open: true, nametag: desk.nametag !== false,
-      confirmDirectionChange: true, keepOpen: true,
-      expectedDesk: { name: desk.name, action: desk.action, mode, open: desk.open !== false },
-    });
-    if (!sent.ok) {
-      // Another screen changed the desk first (409): show the real state and say why nothing changed.
-      if (sent.status === 409 || sent.code === "DESK_CHANGED") await load(true);
-      setSwitchError(sent.message || "방향을 바꾸지 못했습니다. 다시 시도해 주세요.");
-      setSwitching(false);
-      return;
+    let targetId = deskForDirection(desks, next, readDeviceDesk(targetEventId)[next], mode)?.id ?? "";
+    if (!targetId) {
+      // No desk works in that direction yet: add one instead of turning this one around.
+      const sent = await sendDesk("desk.save", "", {
+        name: next === "IN" ? "입구" : "출구", action: next, mode, open: true, nametag: desk.nametag !== false,
+      });
+      const created = sent.ok ? (sent.data.desk as { id?: unknown } | undefined)?.id : undefined;
+      if (typeof created !== "string" || !created) {
+        setSwitchError((!sent.ok && sent.message) || "방향을 바꾸지 못했습니다. 다시 시도해 주세요.");
+        setSwitching(false);
+        return;
+      }
+      targetId = created;
     }
     // This screen chose the direction itself, so it starts confirmed in the new one.
-    rememberDeskInAddress(desk.id, next);
+    rememberDeviceDesk(targetEventId, targetId, next);
+    rememberDeskInAddress(targetId, next);
     window.location.reload();
   }
   // Every desk command shares the login check; the request ids live with sendDeskCommand.
@@ -2357,7 +2511,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     // hand this person over at another desk. The arrival id comes from the same read.
     const atDesk = arrivalDesk?.id === deskId ? arrivalDesk : null;
     const atEntry = arrivalsOn && atDesk && arrivalAssignment;
-    if (!atEntry || arrivals.view?.desk.id !== deskId) return { ok: false as const, message: "데스크 상태를 다시 확인한 뒤 진행해 주세요." };
+    if (!atEntry || arrivals.view?.desk.id !== deskId) return { ok: false as const, message: "출입구 상태를 다시 확인한 뒤 진행해 주세요." };
     const sent = await sendDesk("arrival.handover", arrivalAssignment, { deskId: atDesk.id, arrivalId: arrival.id, ...(reentryReason ? { reentryReason } : {}) });
     if (!sent.ok) return sent;
     setSelectedArrival("");
@@ -2391,23 +2545,43 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const affiliationOf = (person?: DeskParticipant) => [person?.company, person?.group].filter(Boolean).join(" · ");
   const approved = { length: counted.approved };
   const insideCount = counted.inside;
-  const placeTitle = activeTask === "desk" ? (selectedDesk?.name ?? "데스크") : (selectedBooth?.name ?? "부스");
+  const placeTitle = activeTask === "desk" ? (selectedDesk?.name ?? "출입구") : (selectedBooth?.name ?? "부스");
   // The standing status (counts + newest-first list + detail + manual name tag): one element, shown in
   // the side column on a wide screen and under the bar everywhere else, kiosk and tablet included.
-  const deskPlaceName = (check: { deskId: string }) => activeScope.desks.find((desk) => desk.id === check.deskId)?.name ?? "";
-  const renderDeskPanel = (bare: boolean) => activeTask === "desk" && selectedDesk && assignment && activeScope.checksAvailable ? (
-    <DeskRecentPanel bare={bare} eventId={targetEventId} deskId={selectedDesk.id} assignmentId={assignment.id} eventName={activeScope.eventName}
-      checks={taskChecks} placeName={deskPlaceName}
+  const deskPlaceName = (check: { deskId: string; deskName?: string }) => activeScope.desks.find((desk) => desk.id === check.deskId)?.name ?? check.deskName ?? "";
+  const renderDeskPanel = (look: "card" | "bare" | "plain") => activeTask === "desk" && selectedDesk && assignment && activeScope.checksAvailable ? (
+    <DialogsHeldContext.Provider value={orgChanged}>
+    <DeskRecentPanel look={look} correctId={correctableCheck?.id ?? ""} onCorrect={() => setSheet("correct")} eventId={targetEventId} deskId={selectedDesk.id} assignmentId={assignment.id} eventName={activeScope.eventName}
+      checks={recentChecks} exit={isExitDesk} placeName={deskPlaceName}
       counts={{
         inside: activeScope.participantsAvailable ? counted.inside : null,
         everIn: activeScope.participantsAvailable ? counted.everIn : null,
-        handled: taskChecks.filter((check) => check.deskId === selectedDesk.id && !check.corrected).length,
+        handled: deskChecks.filter((check) => check.deskId === selectedDesk.id && !check.corrected).length,
       }}
       canPrint={selectedDesk.nametag !== false} busy={writeLocked || scanControlsLocked} refreshing={refreshing}
       onRefresh={() => { void refreshDeskStatus(); void arrivals.refresh(); }}
       resolvePrint={(check, signal) => readNameTagIdentity(targetEventId, check.participantId, check.name, check.id, `${deskPlaceName(check)} · 입장`, signal)} />
+    </DialogsHeldContext.Provider>
   ) : null;
-  const deskPanel = renderDeskPanel(false);
+  const deskPanel = renderDeskPanel(embedded ? "plain" : "card");
+  // 콘솔의 입장·퇴장 화면: 지금 안에 있는 사람 수와 최근 처리. 넓은 화면에서는 옆 칸, 좁으면 아래에 둔다.
+  const consoleStatus = embedded && activeTask === "desk" ? (
+    <>
+      <p className={prizeStyles.consoleCount}><strong>{insideNow ?? "–"}</strong><span>명이 지금 행사장 안에</span></p>
+      {arrivals.error ? <p className={prizeStyles.sideHint} role="status">{arrivals.error}</p> : null}
+      {deskPanel ?? <p className={prizeStyles.sideHint}>출입 기록을 확인할 수 없습니다.</p>}
+    </>
+  ) : null;
+  const waitingCount = arrivalsOn ? arrivals.view?.arrivals.length ?? 0 : 0;
+  const menuItems: RowMenuItem[] = [
+    ...(embedded?.menuItems ?? []).filter((item) => item.key === "tv"),
+    { key: "settings", label: "받기 설정", onSelect: () => setSheet("more") },
+    ...(activeTask === "desk" && selectedDesk ? [{ key: "poster", label: "안내판 인쇄", onSelect: () => setPosterOpen(true) }] : []),
+    // The staff screen of this desk in its own window (second monitor, kiosk, tablet). The same login and assignment apply; the direction in the address is only what the window asks to confirm.
+    ...(selectedDesk ? [{ key: "window", label: "새 창으로 열기", onSelect: () => { window.open(`/staff/events/${encodeURIComponent(targetEventId)}?desk=${encodeURIComponent(selectedDesk.id)}&as=${selectedDesk.action === "OUT" ? "OUT" : "IN"}`, "_blank", "noopener"); } }] : []),
+    ...(fullscreenAvailable ? [{ key: "fullscreen", label: fullscreen ? "전체 화면 끝내기" : "전체 화면", onSelect: () => void toggleFullscreen() }] : []),
+    ...(embedded?.menuItems ?? []).filter((item) => item.key !== "tv"),
+  ];
   // Signing in again opens a new tab, so this screen keeps its typed input and unconfirmed requests.
   const signedOut = sessionExpired || arrivals.expired;
   const relogin = signedOut ? (
@@ -2427,7 +2601,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     <div className={prizeStyles.nextActions}>
             {relogin}
             {result.uncertain ? (
-              <ProductButton type="button" ref={retryFailedRef} className="button button-primary" disabled={writeLocked || submitting || scanStatusChecking} onClick={() => { void submitTicket(result.requestTicket, true); }}>
+              <ProductButton type="button" ref={retryFailedRef} className={scanResendWait !== null ? "button button-secondary" : "button button-primary"} disabled={writeLocked || submitting || scanStatusChecking} onClick={() => { void submitTicket(result.requestTicket, true); }}>
                 같은 요청 재확인
               </ProductButton>
             ) : null}
@@ -2442,7 +2616,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               </ProductButton>
             ) : result.deskRefreshRequired ? (
               <ProductButton type="button" ref={retryFailedRef} className="button button-primary" disabled={refreshing || writeLocked || submitting} onClick={() => void refreshDeskStatus()}>
-                {refreshing ? "데스크 상태 확인 중" : "데스크 상태 다시 확인"}
+                {refreshing ? "출입구 상태 확인 중" : "출입구 상태 다시 확인"}
               </ProductButton>
             ) : boothRefreshRequired ? (
               <ProductButton type="button" ref={retryFailedRef} className="button button-primary" disabled={refreshing || writeLocked || submitting} onClick={() => void refreshBoothStatus()}>
@@ -2474,22 +2648,19 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             )}
     </div>
   ) : null;
+  collectRewardRef.current = (reward, personId) => { void collectReward(reward, personId); };
+  // 퇴장을 찍으면 스스로 뜨는 창에, 닫으면 결과 아래에, 「경품 조회」 창에도 나온다. 창에는 이미 제목이 있고, 누구인지 아는 창에는 찾는 칸이 없다.
   const rewardPanel = rewardEnabled && isExitDesk && assignment ? (
-    <section className={`${prizeStyles.workSection} ${prizeStyles.prizeWorkspace}`} aria-label="경품 확인 및 수령">
-          <div className={prizeStyles.prizeHeader}>
-            <div>
-              <h2>경품 확인·수령</h2>
-              <p>퇴장 처리 응답 또는 티켓 조회로 해당 참가자의 경품만 확인합니다.</p>
-            </div>
-          </div>
-          <ValidatedForm className={prizeStyles.lookupForm} onSubmit={lookupRewardsByTicket}>
+    <section className={`${prizeStyles.workSection} ${prizeStyles.prizeWorkspace}`} data-in-window={prizeWindowOpen || undefined} aria-label="경품 확인 및 수령">
+          {sheet === "rewards" || prizeWindowOpen ? null : <div className={prizeStyles.prizeHeader}><h2>경품 확인·수령</h2></div>}
+          {prizeWindowOpen ? null : <ValidatedForm className={prizeStyles.lookupForm} onSubmit={lookupRewardsByTicket}>
             <div className="form-field">
-              <label htmlFor="reward-lookup-ticket">경품 대상 티켓</label>
+              <label htmlFor="reward-lookup-ticket">티켓 코드</label>
               <input
                 id="reward-lookup-ticket"
                 type="text"
                 autoComplete="off"
-                placeholder="퇴장 스캔 응답을 놓쳤다면 티켓 코드를 입력하세요"
+                placeholder="티켓을 찍거나 코드를 입력하세요"
                 value={rewardLookupTicket}
                 disabled={scanUnknown || rewardLookupLoading || rewardCollectUncertain || receiptLock || receiptRefreshing || rewardCollectingId !== null}
                 onChange={(event) => {
@@ -2512,9 +2683,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 마지막 스캔 티켓으로 조회
               </ProductButton>
             ) : null}
-          </ValidatedForm>
+          </ValidatedForm>}
           {pendingLookup ? <StaffNote tone="warn" role="status">
-            <p>이전 경품 조회의 결과를 확인하지 못했습니다. 같은 요청으로 다시 확인하거나 조회 확인을 중단할 수 있습니다.</p>
+            <p>앞서 조회한 결과를 받지 못했습니다. 같은 티켓으로 다시 조회하거나 확인을 그만둘 수 있습니다.</p>
             <ProductButton type="button" className="button button-secondary" disabled={rewardLookupLoading || rewardCollectingId !== null} onClick={() => {
               const entry = [...pendingRewardCommandsRef.current.entries()].find(([, item]) => item.command === "reward.lookup" && item.uncertain);
               if (!entry) return;
@@ -2529,7 +2700,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           {rewardError && !rewardTarget ? <StaffNote tone="danger" role="alert">{rewardError}</StaffNote> : null}
           {rewardTarget ? (
             <div className={prizeStyles.prizeTarget}>
-              <div className={prizeStyles.prizeTargetHead}>
+              {prizeWindowOpen && rewardSnapshotCurrent && !rewardError ? null : <div className={prizeStyles.prizeTargetHead}>
                 <div className={prizeStyles.targetIdentity}>
                   <strong>{rewardTarget.name}</strong>
                   {rewardTarget.company ? <span>{rewardTarget.company}</span> : null}
@@ -2537,7 +2708,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 <ProductButton type="button" className="button button-secondary" disabled={!ready || rewardLookupLoading || scanUnknown || assignmentStale || rewardCollectUncertain || receiptLock || receiptRefreshing || rewardCollectingId !== null} onClick={refreshTargetRewards}>
                   {rewardLookupLoading ? "다시 확인 중" : "경품 다시 확인"}
                 </ProductButton>
-              </div>
+              </div>}
               {!rewardDataLoaded && !rewardLookupLoading ? (
                 rewardError ? <StaffNote tone="danger" role="alert">{rewardError}</StaffNote>
                   : <ConsoleEmptyState kind="empty" title="최신 수령 상태를 확인하려면 ‘경품 다시 확인’을 누르세요." />
@@ -2576,7 +2747,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                           {reward.issue && rewardSnapshotCurrent ? <StaffNote tone="danger" role="alert">{reward.issue}</StaffNote> : null}
                         </div>
                         {readyReward ? (
-                          <ProductButton type="button" className="button button-primary" disabled={!ready || !rewardSnapshotCurrent || scanUnknown || orgChanged || assignmentStale || receiptLock || receiptRefreshing || (rewardCollectUncertain && pendingCollection?.payload.id !== reward.id) || rewardCollectingId !== null} onClick={() => collectReward(reward)}>
+                          <ProductButton type="button" variant={reward.id === nextPrizeId ? "primary" : "secondary"} disabled={!ready || !rewardSnapshotCurrent || scanUnknown || orgChanged || assignmentStale || receiptLock || receiptRefreshing || (rewardCollectUncertain && pendingCollection?.payload.id !== reward.id) || rewardCollectingId !== null} onClick={() => askCollect(reward, retrying)}>
                             {rewardCollectingId === reward.id ? "수령 확인 중" : retrying ? "같은 요청으로 다시 확인" : "수령 확인"}
                           </ProductButton>
                         ) : null}
@@ -2591,13 +2762,11 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             </div>
           ) : rewardError || rewardDeskError ? null : result.kind === "ok" && result.action === "OUT" && !historicalScan ? (
             <ConsoleEmptyState kind="empty" title="퇴장 스캔 결과의 경품을 불러오지 못했습니다. 티켓으로 다시 조회하세요." />
-          ) : (
-            <ConsoleEmptyState kind="empty" title="경품 확인은 티켓 스캔 또는 퇴장 처리 후 시작할 수 있습니다." />
-          )}
+          ) : null}
           {signedOutLine}
-          {rewardNotice ? <StaffNote tone="ok" role="status">{rewardNotice}</StaffNote> : null}
+          {rewardNotice ? prizeWindowOpen ? <p className="sr-only" role="status">{rewardNotice}</p> : <StaffNote tone="ok" role="status">{rewardNotice}</StaffNote> : null}
           {rewardError && rewardTarget && rewardDataLoaded ? <StaffNote tone="danger" role="alert">{rewardError}</StaffNote> : null}
-          <p className={prizeStyles.prizeNote}>이번 요청의 수령 완료 안내를 확인한 뒤 경품을 전달하세요.</p>
+          {!prizeWindowOpen && rewardTarget && targetRewards.some((reward) => canHandOutReward(reward) && reward.status === "READY") ? <p className={prizeStyles.prizeNote}>「수령 확인」을 누르고 「수령 완료」로 바뀐 뒤에 경품을 건네세요.</p> : null}
         </section>
   ) : null;
   const codeForm = (
@@ -2632,8 +2801,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     </ValidatedForm>
   );
   const correctionForm = (
-            <ValidatedForm className="correction-form" onSubmit={(event) => { void correctLatest(event); }}>
-          <p className="staff-direction-hint">잘못 처리했다면 사유를 입력하세요. 정정 대상은 이 참가자의 가장 최근 기록이며, 본인이 처리한 건만 정정할 수 있습니다.</p>
+            <ValidatedForm className={`correction-form ${prizeStyles.sheetForm}`} onSubmit={(event) => { void correctLatest(event); }}>
+          <p className="staff-direction-hint">이 참가자의 가장 최근 기록 하나만 되돌립니다.</p>
           <div className="form-field">
             <label htmlFor="correct-reason">정정 사유</label>
             <input
@@ -2660,7 +2829,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               {correcting ? "확인 중입니다" : "같은 요청으로 다시 시도"}
             </ProductButton>
           ) : (
-            <ProductButton className={`button button-secondary ${prizeStyles.correctSubmit}`} type="submit" disabled={scanUnknown || correcting || orgChanged || assignmentStale || rewardCollectUncertain || receiptLock || receiptRefreshing || rewardLookupLoading || rewardCollectingId !== null || !correctReason.trim()}>
+            <ProductButton variant="primary" className={prizeStyles.correctSubmit} type="submit" disabled={scanUnknown || correcting || orgChanged || assignmentStale || rewardCollectUncertain || receiptLock || receiptRefreshing || rewardLookupLoading || rewardCollectingId !== null || !correctReason.trim()}>
               {correcting ? "정정 중입니다" : "최신 기록 정정"}
             </ProductButton>
           )}
@@ -2772,16 +2941,16 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         if (receiptRefreshRef.current) return; const selectedEvent = targetEventId;
         receiptRefreshRef.current = true; setReceiptRefreshing(true);
         let refreshed = false;
-        void load(true).then((ok) => { refreshed = ok; if (currentEventRef.current === selectedEvent && ok) { setReceiptRefreshNeeded(false); setReceiptNotice("최신 업무 정보를 불러왔습니다. 미확인 요청이 남았다면 같은 요청을 확인하세요."); } })
+        void load(true).then((ok) => { refreshed = ok; if (currentEventRef.current === selectedEvent && ok) { setReceiptRefreshNeeded(false); setReceiptNotice({ text: "최신 업무 정보를 불러왔습니다. 미확인 요청이 남았다면 같은 요청을 확인하세요." }); } })
           .finally(() => { if (currentEventRef.current === selectedEvent) { receiptRefreshRef.current = false; setReceiptRefreshing(false); if (refreshed) drainAppliedReceipts(); } });
       }}>업무 정보 다시 확인</ProductButton></StaffNote> : null}
-      {receiptNotice ? <StaffNote tone="info" role="status">{receiptNotice}</StaffNote> : null}
+      {receiptNotice && (!receiptNotice.about || eventReceipts.some((entry) => entry.commandId === receiptNotice.about)) ? <StaffNote tone="info" role="status">{receiptNotice.text}</StaffNote> : null}
       {signedOut ? <StaffNote tone="warn" role="alert">
         로그인이 만료됐습니다. 새 탭에서 다시 로그인한 뒤 이 화면으로 돌아오세요. 여기 입력한 내용은 그대로 남습니다. {relogin}{" "}
         <ProductButton type="button" variant="ghost" disabled={refreshing} onClick={() => { void load(true); void arrivals.refresh(); }}>{refreshing ? "로그인 확인 중" : "로그인 확인"}</ProductButton>
       </StaffNote> : null}
-      {missingDeskId && !deskId ? <StaffNote tone="warn" role="alert">주소의 데스크를 찾을 수 없습니다. 데스크를 선택하세요.</StaffNote> : null}
-      {scannerNotice && !holdRefusalInPanel ? <StaffNote key={`notice-${refusalSeq}`} tone="warn" role="alert">{scannerNotice}</StaffNote> : null}
+      {missingDeskId && !deskId ? <StaffNote tone="warn" role="alert">주소의 출입구를 찾을 수 없습니다. 출입구를 선택하세요.</StaffNote> : null}
+      {scannerNotice && !holdRefusalInPanel && !prizeWindowOpen ? <StaffNote key={`notice-${refusalSeq}`} tone="warn" role="alert">{scannerNotice}</StaffNote> : null}
       {rewardCollectUncertain ? <StaffNote tone="warn" role="alert">
         <p>경품 수령 결과를 확인할 때까지 다른 현장 업무를 잠급니다. 아래에서 같은 요청을 다시 확인하세요. 서버 처리 확인만으로는 대상을 확인할 수 없습니다.</p>
         <ProductButton type="button" className="button button-secondary" disabled={rewardCollectingId !== null || receiptRefreshing} onClick={() => {
@@ -2803,7 +2972,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       ) : null}
       {embeddedBoothChoice ? (
         <div className={prizeStyles.consoleTask} role="group" aria-label="업무 종류">
-          {([["desk", "데스크"], ["booth", "부스 인증"]] as const).map(([value, label]) => (
+          {([["desk", "출입구"], ["booth", "부스"]] as const).map(([value, label]) => (
             <button key={value} type="button" data-value={value} aria-pressed={activeTask === value}
               disabled={scanControlsLocked || submitting}
               onClick={() => {
@@ -2818,22 +2987,17 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       ) : null}
       {embedded ? (
         <div className={prizeStyles.consoleTop}>
-          {activeTask === "desk" && selectedDesk && !directionReview ? (
-            !operatorViewer ? (
-              // 스태프 계정은 배정된 데스크의 방향을 바꿀 수 없다(desk.save는 현장 운영 권한). 방향은 아래 안내 문장(이 데스크는 … 처리합니다)이 알린다.
-              <span />
-            ) : (
+          {/* 스태프 계정은 배정된 데스크의 방향을 바꿀 수 없다(desk.save는 현장 운영 권한). 방향은 아래의 「입장 받는 중」이 알린다. */}
+          {activeTask === "desk" && selectedDesk && !directionReview && operatorViewer ? (
             <div className={prizeStyles.modeSwitch} role="group" aria-label="찍으면 처리할 일">
               {(["IN", "OUT"] as const).map((value) => (
                 <button key={value} type="button" data-value={value} aria-pressed={selectedDesk.action === value}
                   disabled={switching || scanControlsLocked || submitting || writeLocked}
                   aria-keyshortcuts={deskKeys && selectedDesk.action !== value ? "F3" : undefined}
-                  onClick={() => void switchDirection(value)}>{value === "IN" ? "입장" : "퇴장"}{deskKeys && selectedDesk.action !== value ? <kbd className={prizeStyles.key}>F3</kbd> : null}</button>
+                  onClick={() => void switchDirection(value)}>{value === "IN" ? "입장" : "퇴장"}</button>
               ))}
             </div>
-            )
-          ) : <span />}
-          <p className={prizeStyles.consoleCount}><strong>{insideNow ?? "–"}</strong><span>명이 지금 행사장 안에</span></p>
+          ) : null}
           {activeTask === "desk" && multiPlace && selectedDesk ? <p className={prizeStyles.consolePlace}>받는 곳 · {selectedDesk.name}</p> : null}
         </div>
       ) : null}
@@ -2852,7 +3016,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               clearRewardPanel();
             }}
           >
-            데스크 체크인
+            출입구
           </ProductButton>
           <ProductButton
             type="button"
@@ -2866,7 +3030,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               clearRewardPanel();
             }}
           >
-            부스 인증
+            부스
           </ProductButton>
         </div>
       ) : null}
@@ -2883,7 +3047,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             </div>
           ) : null}
           {switchError ? <p className="staff-direction-hint" role="alert">{switchError}</p> : null}
-          <label htmlFor="staff-desk" hidden={embedded ? Boolean(selectedDesk) : activeScope.desks.length === 1 && operatorViewer && Boolean(selectedDesk)}>데스크</label>
+          <label htmlFor="staff-desk" hidden={embedded ? Boolean(selectedDesk) : activeScope.desks.length === 1 && operatorViewer && Boolean(selectedDesk)}>출입구</label>
           <select
             hidden={embedded ? Boolean(selectedDesk) : activeScope.desks.length === 1 && operatorViewer && Boolean(selectedDesk)}
             id="staff-desk"
@@ -2894,7 +3058,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             <option value="">선택하세요</option>
             {activeScope.desks.map((desk) => (
               <option key={desk.id} value={desk.id}>
-                {desk.name} · {desk.action === "OUT" ? "퇴장" : "입장"}{desk.open === false ? " · 가동 중지" : ""}
+                {desk.name} · {desk.action === "OUT" ? "퇴장" : "입장"}{desk.open === false ? " · 멈춤" : ""}
               </option>
             ))}
           </select>
@@ -2902,16 +3066,16 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             <p id="staff-direction-start-hint" className="staff-direction-hint" role={directionChanged ? "alert" : "status"}>
               {directionChanged
                 ? `이전에 확인한 방향은 ${directionReview.from === "OUT" ? "퇴장" : "입장"}입니다. 현재 방향은 ${directionLabel}입니다.`
-                : `${selectedDesk?.name ?? "데스크"} · 이 방향이 맞으면 눌러 주세요.`}
+                : `${selectedDesk?.name ?? "출입구"} · 이 방향이 맞으면 눌러 주세요.`}
               {loadError ? ` ${loadError}` : ""}
             </p>
           ) : directionReview ? (
             <section className={prizeStyles.directionReview} aria-labelledby="staff-direction-review-title">
               <div role="alert">
-                <strong id="staff-direction-review-title" className={prizeStyles.directionTitle}><span className={prizeStyles.directionMark} aria-hidden="true"><BangIcon /></span>데스크 업무 방향을 확인해 주세요</strong>
-                <p>{directionReview.from === null ? "시작하기 전에 업무 방향을 확인해 주세요." : directionReview.from === directionReview.to ? `방향은 그대로 ${directionReview.to === "IN" ? "입장" : "퇴장"}입니다. 계속하려면 확인해 주세요.` : `이전에 확인한 방향은 ${directionReview.from === "IN" ? "입장" : "퇴장"}입니다. ${directionReview.to ? `현재 방향은 ${directionReview.to === "IN" ? "입장" : "퇴장"}입니다.` : "현재 데스크 방향이나 배정을 확인할 수 없습니다."}`}</p>
+                <strong id="staff-direction-review-title" className={prizeStyles.directionTitle}><span className={prizeStyles.directionMark} aria-hidden="true"><BangIcon /></span>출입구 방향을 확인해 주세요</strong>
+                <p>{directionReview.from === null ? "시작하기 전에 업무 방향을 확인해 주세요." : directionReview.from === directionReview.to ? `방향은 그대로 ${directionReview.to === "IN" ? "입장" : "퇴장"}입니다. 계속하려면 확인해 주세요.` : `이전에 확인한 방향은 ${directionReview.from === "IN" ? "입장" : "퇴장"}입니다. ${directionReview.to ? `현재 방향은 ${directionReview.to === "IN" ? "입장" : "퇴장"}입니다.` : "지금 출입구 방향이나 배정을 확인할 수 없습니다."}`}</p>
                 <p>업무 방향을 확인하기 전까지 다음 참가자 처리는 잠깁니다. {result.kind === "ok" ? "마지막 처리 결과는 유지됩니다." : "입력한 내용은 유지됩니다."}</p>
-                {deskClosed ? <p>현재 데스크는 가동 중지 상태입니다. 운영자에게 확인하세요.</p> : null}
+                {deskClosed ? <p>지금은 받지 않는 출입구입니다. 운영자에게 확인하세요.</p> : null}
                 {loadError ? <p>{loadError}</p> : null}
               </div>
               {directionReview.to && selectedDesk && !deskClosed ? (
@@ -2920,7 +3084,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 </ProductButton>
               ) : (
                 <ProductButton type="button" ref={directionReviewControlRef} className="button button-secondary" disabled={refreshing || submitting || writeLocked || scanUnknown} onClick={() => void load(true)}>
-                  {refreshing ? "데스크 상태 확인 중" : "데스크 상태 다시 확인"}
+                  {refreshing ? "출입구 상태 확인 중" : "출입구 상태 다시 확인"}
                 </ProductButton>
               )}
             </section>
@@ -2929,21 +3093,21 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             <>
               <p className="staff-direction-hint" role="alert">{loadError || rewardDeskError}</p>
               <ProductButton id="staff-reward-desk-recheck" type="button" className="button button-secondary" disabled={refreshing || writeLocked} onClick={() => void refreshDeskStatus()}>
-                {refreshing ? "데스크 상태 확인 중" : "데스크 상태 다시 확인"}
+                {refreshing ? "출입구 상태 확인 중" : "출입구 상태 다시 확인"}
               </ProductButton>
             </>
           ) : deskClosed && !deskRefreshRequired && !directionReview ? (
             <>
               <p className="staff-direction-hint" role="status">
-                {loadError || "가동 중지된 데스크입니다. 운영자가 다시 가동한 뒤 상태를 확인하세요."}
+                {loadError || "지금은 받지 않는 출입구입니다. 운영자가 「다시 받기」를 누른 뒤 상태를 확인하세요."}
               </p>
               <ProductButton type="button" className="button button-secondary" disabled={refreshing || writeLocked || scanUnknown || submitting} onClick={() => void refreshDeskStatus()}>
-                {refreshing ? "데스크 상태 확인 중" : "데스크 상태 다시 확인"}
+                {refreshing ? "출입구 상태 확인 중" : "출입구 상태 다시 확인"}
               </ProductButton>
             </>
           ) : deskId && !deskRefreshRequired && !directionReview && !operatorViewer ? (
             <p className="staff-direction-hint" role="status">
-              {selectedDesk ? `이 데스크는 ${selectedDesk.action === "OUT" ? "퇴장" : "입장"} 처리합니다.` : ""}
+              {selectedDesk ? `이 출입구는 ${selectedDesk.action === "OUT" ? "퇴장" : "입장"}을 처리합니다.` : ""}
             </p>
           ) : null}
         </div>
@@ -2992,7 +3156,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       )}
       </div>
       {correctionLocked ? (
-        <StaffNote tone="info" role="status">정정 응답을 확인하는 중입니다. 데스크·스캔 전환은 잠겨 있습니다.</StaffNote>
+        <StaffNote tone="info" role="status">정정 응답을 확인하는 중입니다. 출입구·스캔 전환은 잠겨 있습니다.</StaffNote>
       ) : null}
       {orgChanged ? (
         <StaffNote tone="warn" role="status">다른 탭에서 조직이 전환됐습니다. 입력한 티켓·사유와 선택·기록은 그대로 유지됩니다. 스캔·정정·경품 쓰기는 잠시 잠겨 있습니다. 위 안내에서 전환을 먼저 확인하세요. 정정 응답 확인이 남아 있다면 같은 요청으로 다시 시도할 수 있습니다.</StaffNote>
@@ -3013,23 +3177,20 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           </ProductButton>
         </StaffNote>
       ) : null}
-      {rewardEnabled === false && result.kind === "ok" && result.action === "OUT" && !historicalScan ? (
-        <StaffNote tone="info" role="status">이 행사에서 경품 기능이 꺼져 있어 현장 경품 조회·수령 처리를 사용할 수 없습니다.</StaffNote>
-      ) : null}
       {correctNotice ? <StaffNote tone={correctUnknown ? "warn" : "info"} role={correctUnknown ? "alert" : "status"}>{correctNotice}</StaffNote> : null}
       {scanLine ? <p id="staff-scan-hint" className="sr-only" role="status">{scanLine}</p> : null}
       {submitting ? <StaffNote id="staff-scan-wait" tone="info" role="status">처리 결과를 확인하고 있습니다. 확인이 끝나면 티켓과 업무를 다시 바꿀 수 있습니다.</StaffNote> : null}
 
-      <div className={prizeStyles.fieldStage} data-tone={stageTone}>
+      <div className={prizeStyles.fieldStage} data-tone={stageTone} data-camera={cameraMounted || undefined}>
         {selfBooth && activeScope.stampAvailable ? (
           <div className={prizeStyles.selfStage}>
-      {activeTask === "booth" && activeScope.stampAvailable && activeScope.stampMode === "SELF" && (!selectedBooth || ready) ? (
+      {activeTask === "booth" && activeScope.stampAvailable && boothMode === "SELF" && (!selectedBooth || ready) ? (
         <StaffNote tone="info" role="status">
           참가자가 직접 인증하는 방식입니다. QR을 보여주고 참가자 홈 &gt; 부스 인증에서 카메라로 바로 인증하도록 안내하세요.
           이 화면에서 티켓을 대신 처리하지 않습니다.
         </StaffNote>
       ) : null}
-      {activeTask === "booth" && activeScope.stampMode === "SELF" && ready && !writeLocked ? (
+      {activeTask === "booth" && boothMode === "SELF" && ready && !writeLocked ? (
         <div className="staff-booth-code">
           <p>이 QR을 참가자에게 보여주세요. 참가자는 참가자 홈 &gt; 부스 인증에서 카메라로 찍어 바로 인증하고, 카메라를 쓸 수 없으면 아래 코드를 직접 입력합니다.</p>
           <p className={prizeStyles.boothQrCaption}>{selectedBooth?.name ?? "부스"} 인증 QR</p>
@@ -3059,10 +3220,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             </ProductButton>
           </p>
           {boothCopyNotice ? <p role="status">{boothCopyNotice}</p> : null}
-          <details className={prizeStyles.codeFallback}>
-            <summary>코드 직접 복사</summary>
-            <p><code>{`ET:BOOTH:${activeScope.eventId}:${boothId}`}</code></p>
-          </details>
+          <p className={prizeStyles.boothCode}><code>{`ET:BOOTH:${activeScope.eventId}:${boothId}`}</code></p>
         </div>
       ) : null}
           </div>
@@ -3084,18 +3242,18 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             }}
             onClose={() => setCameraOpen(false)}
             tools={
-              <button type="button" className={cameraStyles.tool} aria-pressed={soundOn} aria-label={soundOn ? "소리·진동 끄기" : "소리·진동 켜기"} onClick={() => setSoundOn((on) => !on)}>
+              <button type="button" className={cameraStyles.tool} aria-pressed={soundOn} aria-label={soundOn ? "소리·진동 끄기" : "소리·진동 켜기"} onClick={() => changeSound(!soundOn)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10v4h3l4 3V7l-4 3z" />{soundOn ? <path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11" /> : <path d="M16 9l5 6M21 9l-5 6" />}</svg>
               </button>
             }
           />
         ) : !selfBooth && (embedded || laptop) && activeTask === "desk" ? (
           <div className={prizeStyles.modeIdle}>
-            <p className={prizeStyles.modeTitle}>{ready ? `${isExitDesk ? "퇴장" : "입장"} 받는 중` : "잠시 멈췄습니다"}</p>
+            <p className={prizeStyles.modeTitle}>{ready ? `${isExitDesk ? "퇴장" : "입장"} 받는 중` : gateUnchosen ? "출입구를 고르세요" : "잠시 멈췄습니다"}</p>
             <p className={prizeStyles.modeHint}>
               {ready ? (
-                <>{cameraOffered ? "카메라를 켜거나 스캐너로 티켓 QR을 찍거나" : "티켓 QR을 스캐너로 찍거나"}<br />{isExitDesk ? "참가자가 안내판 QR에서 퇴장을 누르면 바로 기록됩니다" : "참가자가 안내판 QR을 찍으면 여기에 나타납니다"}</>
-              ) : scanHint}
+                cameraOffered ? "카메라를 켜거나 스캐너로 찍으면 여기에 나옵니다." : "티켓 QR을 스캐너로 찍으면 여기에 나옵니다."
+              ) : gateUnchosen ? "고르면 바로 찍을 수 있습니다." : scanHint}
             </p>
           </div>
         ) : !selfBooth ? (
@@ -3122,7 +3280,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             onConfirm={() => arrivalCard.confirm()}
             onCancel={() => void runArrival("cancel", waiting, async () => {
               const atDesk = arrivalDesk?.id === deskId ? arrivalDesk : null;
-              if (!arrivalsOn || !atDesk || arrivals.view?.desk.id !== deskId) return { ok: false as const, message: "데스크 상태를 다시 확인한 뒤 진행해 주세요." };
+              if (!arrivalsOn || !atDesk || arrivals.view?.desk.id !== deskId) return { ok: false as const, message: "출입구 상태를 다시 확인한 뒤 진행해 주세요." };
               const sent = await sendDesk("arrival.cancel", arrivalAssignment, { deskId: atDesk.id, arrivalId: waiting.id });
               if (sent.ok) setSelectedArrival("");
               return sent;
@@ -3133,7 +3291,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           <div className={prizeStyles.overlay} data-tone={stageTone} data-band={successBand || undefined} role="region" aria-label="스캔 결과">
             <h2 className="sr-only">{historicalScan ? "이전 출입 기록" : "방금 처리한 참가자"}</h2>
             <p className="scan-result scan-success sr-only" role="status">
-              {result.correctionChanged ? "이 데스크의 처리 기록 · " : correctionLocked ? "마지막 확인: " : ""}
+              {result.correctionChanged ? "이 출입구의 처리 기록 · " : correctionLocked ? "마지막 확인: " : ""}
               {result.name} ·{" "}
               {result.action === "STAMP" ? `부스 인증${result.booth ? ` · ${result.booth}` : ""}` : result.action === "IN" ? "입장" : "퇴장"}
               {result.reentry ? " (재입장)" : ""}
@@ -3173,10 +3331,10 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 <p className={prizeStyles.reason} role="alert" ref={correctionConflictRef} tabIndex={-1}>출입 기록이 바뀌어 이 요청은 중단했습니다. 추가 정정은 현장 책임자에게 요청하세요.</p>
               ) : null}
               {printCurrent && !(deskHold && printCurrent.status === "sent") ? (
-                <p className={prizeStyles.printState} role="status">{printCurrent.status === "pending" ? "명찰 인쇄를 준비하고 있습니다." : printCurrent.status === "sent" ? "인쇄 창에 출력을 보냈습니다. 종이 명찰이 나왔는지 확인하세요." : "명찰을 인쇄하지 못했습니다. 아래 ‘네임택 인쇄’에서 확인하세요."}</p>
+                <p className={prizeStyles.printState} role="status">{printCurrent.status === "pending" ? "명찰 인쇄를 준비하고 있습니다." : printCurrent.status === "sent" ? "인쇄 창에 출력을 보냈습니다. 종이 명찰이 나왔는지 확인하세요." : "명찰을 인쇄하지 못했습니다. 아래 「명찰 인쇄」에서 확인하세요."}</p>
               ) : null}
               {!plainSuccess && !holdNoteInPanel ? (
-                <p className={prizeStyles.reason} data-hold={deskHold || undefined}>{correctionLocked ? "정정 결과를 먼저 확인하세요. 위 기록은 정정 전 마지막으로 확인한 스캔입니다." : rewardCollectUncertain ? "경품 수령 결과를 확인한 뒤 다음 참가자를 처리하세요." : directionReview ? (directionChanged ? "바뀐 데스크 업무를 확인한 뒤 다음 참가자를 처리하세요." : "데스크 업무 방향을 확인한 뒤 다음 참가자를 처리하세요.") : result.recordStatus === "UNAVAILABLE" || (activeTask === "desk" && !deskSourcesAvailable) ? "현장 책임자에게 참가자와 최근 출입 기록 확인을 요청한 뒤 다음 참가자를 처리하세요." : rewardHold ? "경품을 전달한 뒤 다음 참가자를 스캔하세요." : deskHold ? deskHoldNote(holdInput) : "다음 참가자를 스캔하세요."}</p>
+                <p className={prizeStyles.reason} data-hold={deskHold || undefined}>{correctionLocked ? "정정 결과를 먼저 확인하세요. 위 기록은 정정 전 마지막으로 확인한 스캔입니다." : rewardCollectUncertain ? "경품 수령 결과를 확인한 뒤 다음 참가자를 처리하세요." : directionReview ? (directionChanged ? "바뀐 출입구 방향을 확인한 뒤 다음 참가자를 처리하세요." : "출입구 방향을 확인한 뒤 다음 참가자를 처리하세요.") : result.recordStatus === "UNAVAILABLE" || (activeTask === "desk" && !deskSourcesAvailable) ? "현장 책임자에게 참가자와 최근 출입 기록 확인을 요청한 뒤 다음 참가자를 처리하세요." : rewardHold ? "경품을 전달한 뒤 다음 참가자를 스캔하세요." : deskHold ? deskHoldNote(holdInput) : "다음 참가자를 스캔하세요."}</p>
               ) : null}
             </div>
             <div className={prizeStyles.overlayFoot}>
@@ -3187,7 +3345,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                   <ProductButton type="button" variant="ghost" className={prizeStyles.dangerLink} disabled={scanControlsLocked && !correctUnknown} onClick={() => setSheet("correct")}>잘못 스캔했어요</ProductButton>
                 ) : null}
                 {walkIn && !holdPrint && (!successBand || selectedDesk?.nametag !== false) ? (
-                  <ProductButton type="button" variant="ghost" disabled={writeLocked} aria-expanded={nametagOpen} onClick={() => setNametagResult(result)}>네임택 인쇄</ProductButton>
+                  <ProductButton type="button" variant="ghost" disabled={writeLocked} aria-expanded={nametagOpen} onClick={() => setNametagResult(result)}>명찰 인쇄</ProductButton>
                 ) : null}
               </div>
             </div>
@@ -3199,7 +3357,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                   {holdPrint ? (
                     <>
                       <ProductButton type="button" ref={nextParticipantRef} variant="primary" disabled={printPending} aria-expanded={nametagOpen} onClick={() => setNametagResult(result)}>
-                        네임택 인쇄
+                        명찰 인쇄
                       </ProductButton>
                       <ProductButton type="button" variant="ghost" disabled={printPending || confirmingDirection} onClick={prepareNextParticipant}>인쇄 없이 다음</ProductButton>
                     </>
@@ -3209,7 +3367,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                     </ProductButton>
                   )}
                 </div>
-                {rewardHold ? rewardPanel : null}
+                {rewardHold && !prizeWindowOpen ? rewardPanel : null}
               </div>
             ) : null}
           {printCurrent && printCurrent.status !== "failed" && walkIn && !nametagOpen ? (
@@ -3236,7 +3394,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 // 한 명씩 처리 중에는 이 참가자의 다음 동작(인쇄 또는 다음 참가자)으로, 아니면 티켓 칸으로 돌아간다.
                 const hold = deskHoldRef.current ? nextParticipantRef.current : null;
                 // 미리보기가 닫힌 뒤에도 이름이 위에서 밀려나 있지 않게 결과 칸을 맨 위로 되돌린다.
-                if (hold) { if (overlayInnerRef.current) overlayInnerRef.current.scrollTop = 0; hold.focus({ preventScroll: true }); return; }
+                if (hold) { showHeld(overlayInnerRef.current); hold.focus({ preventScroll: true }); return; }
                 const field = document.getElementById("staff-ticket");
                 if (field instanceof HTMLInputElement) field.focus();
               });
@@ -3252,22 +3410,24 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             {infoAuto ? <button type="button" className={prizeStyles.overlayTap} aria-label="다음 참가자" onClick={prepareNextParticipant} /> : null}
             <div className={prizeStyles.overlayBody}>
               <span className={prizeStyles.badge} data-tone={stageTone} aria-hidden="true">{stageTone === "info" ? <InfoIcon /> : stageTone === "bad" ? <XIcon /> : <BangIcon />}</span>
-              <h2 className={prizeStyles.kicker}>{failKicker}</h2>
+              <h2 className={prizeStyles.kicker}>{scanResendWait !== null ? "연결이 끊겨 다시 보내고 있습니다" : failKicker}</h2>
               {alreadyDone && result.alreadyName ? <p className={prizeStyles.bigName}>{result.alreadyName}</p> : null}
               {result.kind === "failed" && result.admissionHold?.name ? <p className={prizeStyles.bigName}>{result.admissionHold.name}</p> : null}
               {result.kind === "failed" && result.admissionHold?.name ? (
-                <p className={prizeStyles.subLine}>{result.admissionHold.company || "소속 미입력"}</p>
+                <p className={prizeStyles.subLine}>{result.admissionHold.company || "소속 없음"}</p>
               ) : null}
-              <p className={`${boothLimitReached || alreadyDone ? "scan-result notice" : "scan-result scan-failure"} ${alreadyDone && result.alreadyName ? prizeStyles.quietMessage : prizeStyles.bigMessage}`} role={boothLimitReached || alreadyDone ? "status" : "alert"}>{approverHoldMessage ?? result.message}</p>
+              <p className={`${boothLimitReached || alreadyDone ? "scan-result notice" : "scan-result scan-failure"} ${alreadyDone && result.alreadyName ? (embedded ? "sr-only" : prizeStyles.quietMessage) : prizeStyles.bigMessage}`} role={boothLimitReached || alreadyDone ? "status" : "alert"}>{scanResendWait !== null ? SCAN_RESENDING_MESSAGE : approverHoldMessage ?? result.message}</p>
               {alreadyDone && (result.alreadyName || result.alreadyAt) ? (
                 <p className={prizeStyles.subLine}>{[affiliationOf(alreadyPerson), result.alreadyAt ? result.alreadyOut ? `${formatCheckTime(result.alreadyAt)} 퇴장` : `${formatCheckTime(result.alreadyAt)} 입장` : ""].filter(Boolean).join(" · ")}</p>
               ) : null}
-              {result.place.placeName ? (
+              {result.place.placeName && !embedded ? (
                 <p className={prizeStyles.subLine}>처리 위치: {result.place.placeName} · {result.place.actionLabel}</p>
               ) : null}
-              {result.requestTarget ? <p className={prizeStyles.subLine}>확인한 참가자: {result.requestTarget}</p> : null}
+              {result.requestTarget && !(embedded && (result.alreadyName || result.admissionHold?.name)) ? <p className={prizeStyles.subLine}>확인한 참가자: {result.requestTarget}</p> : null}
               <p id="staff-scan-retry-hint" className={prizeStyles.reason}>
-            {result.signedOut
+            {scanResendWait !== null
+              ? "누르지 않아도 됩니다. 같은 사람이 두 번 처리되지 않습니다. 끝날 때까지 다음 티켓은 찍지 마세요."
+              : result.signedOut
               ? result.uncertain
                 ? "새 탭에서 다시 로그인한 뒤 돌아와 같은 요청 재확인을 누르세요. 그때까지 다른 스캔과 업무 전환은 잠깁니다."
                 : "새 탭에서 다시 로그인한 뒤 돌아와 확인을 누르고 다시 처리하세요. 입력한 내용은 남아 있습니다."
@@ -3278,7 +3438,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               : result.sourceRefreshRequired
               ? loadError || "참가자 명단과 출입 기록을 다시 확인하세요. 입력과 참가자 선택은 유지됩니다."
               : result.deskRefreshRequired
-              ? loadError || "데스크 상태를 다시 불러오세요. 입력과 참가자 선택은 유지됩니다."
+              ? loadError || "출입구 상태를 다시 불러오세요. 입력과 참가자 선택은 유지됩니다."
               : boothRefreshRequired
               ? loadError || "부스 상태를 확인한 뒤 안내에 따라 진행하세요."
               : boothLimitReached
@@ -3311,29 +3471,17 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         ) : null}
       </div>
 
-      {wide && activeTask === "desk" && embedded ? (
-        <aside className={prizeStyles.consoleSide} aria-label="데스크 현황">
-          {arrivalsOn ? (
-            <ArrivalList view={arrivals.view} error={arrivals.error} selected={waiting?.id ?? ""} keys={deskKeys}
+      {wide && consoleStatus ? (
+        <aside className={prizeStyles.consoleSide} aria-label="지금 상황">
+          {waitingCount > 0 ? (
+            <ArrivalList view={arrivals.view} error="" selected={waiting?.id ?? ""} keys={deskKeys}
               onSelect={(id) => { if (deskHold) { refuseHeld(); return; } setSelectedArrival(id); setArrivalMessage(""); setHanded(""); if (result.kind !== "idle") prepareNextParticipant(); }} />
-          ) : isExitDesk ? (
-            <>
-              <h2 className={prizeStyles.sideHead}><span>방금 나간 사람</span></h2>
-              {arrivals.error ? <p className={prizeStyles.sideHint} role="status">{arrivals.error}</p> : null}
-              {arrivals.view?.left?.length ? (
-                <ul className={prizeStyles.sideRecent} aria-label="방금 나간 사람">
-                  {arrivals.view.left.map((person) => (
-                    <li key={person.id}><span>{person.name}</span>{person.at ? <time dateTime={person.at}>{formatCheckTime(person.at)}</time> : null}</li>
-                  ))}
-                </ul>
-              ) : <p className={prizeStyles.sideHint}>아직 나간 사람이 없습니다.</p>}
-            </>
-          ) : <p className={prizeStyles.sideHint}>데스크 상태를 확인하면 기다리는 사람이 보입니다.</p>}
-          {deskPanel}
+          ) : null}
+          {consoleStatus}
         </aside>
       ) : null}
       {wide && activeTask === "desk" && !embedded ? (
-        <aside className={prizeStyles.deskSide} aria-label="데스크 현황">
+        <aside className={prizeStyles.deskSide} aria-label="출입구 현황">
           {activeScope.participantsAvailable ? (
             <p className={prizeStyles.sideCount}><strong>{insideCount}</strong><span>/ {approved.length}명 입장 중</span></p>
           ) : <p className={prizeStyles.sideHint}>인원을 확인할 수 없습니다.</p>}
@@ -3341,7 +3489,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             <ArrivalList view={arrivals.view} error={arrivals.error} selected={waiting?.id ?? ""} keys={deskKeys}
               onSelect={(id) => { if (deskHold) { refuseHeld(); return; } setSelectedArrival(id); setArrivalMessage(""); setHanded(""); if (result.kind !== "idle") prepareNextParticipant(); }} />
           ) : null}
-          {renderDeskPanel(true)}
+          {renderDeskPanel("bare")}
           <p className={prizeStyles.sideHint}>USB 스캐너로 티켓을 찍으면 바로 {isExitDesk ? "퇴장" : "입장"}합니다.</p>
           {arrivalsOn && selectedDesk?.nametag !== false ? (
             <ProductButton type="button" variant="ghost" onClick={() => setPhoneLinkOpen(true)}>휴대폰 연결</ProductButton>
@@ -3359,10 +3507,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                   {Object.entries(NAMETAG_PAPERS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
-              <details className={prizeStyles.sideHelp}>
-                <summary>인쇄 창 없이 바로 뽑기</summary>
-                <p>이 컴퓨터의 기본 프린터를 명찰 프린터로 정합니다. Chrome을 모두 닫은 뒤, 바로가기 실행 옵션에 <code>--kiosk-printing</code>을 붙여 다시 여세요. 행사 전에 실제 프린터로 확인하세요.</p>
-              </details>
+              <ProductButton type="button" variant="ghost" onClick={() => setSheet("kiosk")}>인쇄 창 없이 바로 뽑기</ProductButton>
             </div>
           ) : null}
         </aside>
@@ -3432,26 +3577,35 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               disabled={!ready || writeLocked || submitting || deskHold} aria-describedby="staff-scan-hint"
               onClick={() => { primeScanFeedback(); setResult({ kind: "idle" }); setCameraOpen(true); }}>카메라 켜기</ProductButton>
           ) : null}
-          {arrivalsOn && !wide ? (
-            <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={writeLocked} onClick={() => setSheet("arrivals")}>
-              기다리는 사람 {arrivals.view?.arrivals.length ?? 0}명
-            </ProductButton>
+          {waitingCount > 0 && !wide ? (
+            <ProductButton type="button" variant="secondary" disabled={writeLocked} onClick={() => setSheet("arrivals")}>기다리는 사람 {waitingCount}명</ProductButton>
           ) : null}
           {activeTask === "desk" ? (
-            <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={scanControlsLocked || submitting || !selectedDesk || deskHold} aria-keyshortcuts={deskKeys ? "F2" : undefined} onClick={() => chooseEntryMode("roster")}>이름으로 찾기{deskKeys ? <kbd className={prizeStyles.key}>F2</kbd> : null}</ProductButton>
+            <ProductButton type="button" variant="secondary" icon={<SearchIcon />} disabled={scanControlsLocked || submitting || !selectedDesk || deskHold} aria-keyshortcuts={deskKeys ? "F2" : undefined} onClick={() => chooseEntryMode("roster")}>이름으로 찾기</ProductButton>
+          ) : (
+            <ProductButton type="button" variant="secondary" icon={<ClockIcon />} onClick={() => setSheet("recent")}>최근 처리</ProductButton>
+          )}
+          {activeTask === "desk" && embedded.onsiteHref ? <ProductLink variant="secondary" href={embedded.onsiteHref}><UserPlusIcon />현장 등록</ProductLink> : null}
+          <ProductButton type="button" variant="secondary" disabled={writeLocked || submitting || deskHold} onClick={() => setSheet("code")}>코드 직접 입력</ProductButton>
+          {rewardEnabled && isExitDesk && assignment ? (
+            <ProductButton type="button" variant="secondary" icon={<GiftIcon />} disabled={scanUnknown || receiptLock} onClick={() => setSheet("rewards")}>경품 조회</ProductButton>
           ) : null}
-          <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => setSheet("recent")}>최근 처리 · 정정</ProductButton>
-          <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => setSheet("more")}>더 보기</ProductButton>
+          {cameraMounted ? (
+            <ProductButton type="button" variant="secondary" disabled={submitting || scanControlsLocked} onClick={() => { setCameraOpen(false); }}>카메라 끄기</ProductButton>
+          ) : null}
           {activeTask === "desk" && !isExitDesk && selectedDesk && selectedDesk.nametag !== false ? (
             <label className={prizeStyles.barToggle}>
               <input type="checkbox" checked={autoPrint} aria-describedby="nametag-auto-hint-bar" onChange={(event) => { setAutoPrint(event.target.checked); saveNameTagPreference({ auto: event.target.checked }); }} />
               <span>명찰 자동 인쇄</span>
+              <span id="nametag-auto-hint-bar" className="sr-only">{autoPrint ? AUTO_PRINT_ON_HINT : AUTO_PRINT_OFF_HINT}</span>
             </label>
           ) : null}
-          {activeTask === "desk" && !isExitDesk && selectedDesk && selectedDesk.nametag !== false ? (
-            <p id="nametag-auto-hint-bar" className={prizeStyles.barHint}>{autoPrint ? AUTO_PRINT_ON_HINT : AUTO_PRINT_OFF_HINT}</p>
-          ) : null}
         </div>
+      ) : null}
+      {embedded?.menuSlot ? createPortal(<RowMenu name="입장·퇴장" items={menuItems} />, embedded.menuSlot) : null}
+      {embedded && posterOpen && selectedDesk ? (
+        <GatePosters eventName={activeScope.eventName} slug={embedded.slug} publicBase={embedded.publicBase} onClose={() => setPosterOpen(false)}
+          gates={[{ id: selectedDesk.id, name: selectedDesk.name || (selectedDesk.action === "OUT" ? "퇴장" : "입장"), leaving: selectedDesk.action === "OUT", nametag: selectedDesk.nametag !== false }]} />
       ) : null}
       {arrivalsOn ? (
         <ArrivalPrinter eventId={targetEventId} assignmentId={arrivalAssignment} deskId={deskId}
@@ -3461,6 +3615,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           view={arrivalsOn ? arrivals.view : null} forced={forcedPrint} onForcedHandled={clearForcedPrint}
           onDone={(participantId) => { printedParticipantsRef.current.add(participantId); }} />
       ) : null}
+      <DialogsHeldContext.Provider value={orgChanged}>
       {!embedded && phoneLinkOpen && selectedDesk ? (
         <ConsoleDialog title="휴대폰 연결" onClose={() => setPhoneLinkOpen(false)}>
           <div className={prizeStyles.phoneLink}>
@@ -3479,18 +3634,20 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         ArrowUp: arrowArrival ? () => stepArrival(-1) : undefined,
         ArrowDown: arrowArrival ? () => stepArrival(1) : undefined,
       }} />
-      <HoldFocus stepKey={holdStepKey} result={result} target={nextParticipantRef} onRelease={() => setScannerNotice((current) => (current === DESK_HOLD_REFUSED_NOTICE ? "" : current))} />
+      <HoldFocus stepKey={holdStepKey} result={result} panel={overlayInnerRef} target={nextParticipantRef} onRelease={() => setScannerNotice((current) => (current === DESK_HOLD_REFUSED_NOTICE ? "" : current))} />
       {refusalSeq > 0 && scannerNotice === DESK_HOLD_REFUSED_NOTICE ? <ScanFeedback key={`refused-${refusalSeq}`} tone="bad" enabled={soundOn} /> : null}
-      {result.kind !== "idle" ? <ScanFeedback key={`tone-${resultSeq}`} tone={result.kind === "ok" ? "ok" : infoFailure ? "info" : "bad"} enabled={soundOn} /> : null}
+      {result.kind !== "idle" ? <ScanFeedback key={`tone-${resultSeq}`} tone={result.kind === "ok" ? "ok" : infoFailure ? "info" : "bad"} enabled={soundOn && !(scanResendWait !== null && result.kind === "failed" && result.resent)} /> : null}
+      {scanResendWait !== null && result.kind === "failed" ? <ScanResend key={`resend-${resultSeq}`} wait={scanResendWait} paused={writeLocked || submitting || scanStatusChecking}
+        onSend={resendScan} /> : null}
 
       {sheet === "code" ? (
-        <ConsoleDialog title="티켓 코드 입력" presentation="drawer" stickyChrome onClose={() => setSheet(null)} busy={submitting}>
+        <ConsoleDialog title="티켓 코드 입력" onClose={() => setSheet(null)} busy={submitting}>
           {codeForm}
         </ConsoleDialog>
       ) : null}
       {entryMode === "roster" && activeTask === "desk" ? (
-        <ConsoleDialog title="명단에서 찾기" presentation="drawer" stickyChrome onClose={() => { setEntryMode("scan"); }} busy={submitting}>
-<section className={prizeStyles.manualSearch} aria-label="참가자 명단 찾기">
+        <ConsoleDialog title="명단에서 찾기" onClose={() => { setEntryMode("scan"); }} busy={submitting}>
+        <section className={prizeStyles.manualSearch} aria-label="참가자 명단 찾기">
           <div className={prizeStyles.manualSearchBody}>
             <div className={prizeStyles.manualSearchHeading}>
               <label htmlFor="staff-manual-search">참가자 이름</label>
@@ -3501,12 +3658,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             <input id="staff-manual-search" type="search" autoComplete="off" value={manualQuery} disabled={!ready || writeLocked || submitting || manualRefreshRequired}
               onChange={(event) => { if (lateImeInput()) return; setManualQuery(event.target.value); setManualVisibleLimit(10); }}
               aria-describedby="staff-manual-search-help" />
-            <p id="staff-manual-search-help">이름을 두 글자 이상 입력하세요. 한 글자 이름은 그대로 입력합니다.</p>
-            <p role="status">{refreshing ? "명단을 다시 확인하고 있습니다." : loadError ? "최신 명단을 확인하지 못했습니다. 표시된 출입 상태는 이전 확인 기준입니다." : "출입 상태는 마지막으로 확인한 명단 기준입니다. 처리할 때 서버가 다시 확인합니다."}</p>
-            <details className={prizeStyles.manualHelp}>
-              <summary>도움말 더 보기</summary>
-              <p>이름과 소속을 확인한 뒤 「{isExitDesk ? "퇴장" : "입장"}」을 누르세요. 같은 이름과 소속이 여럿이면 현장 책임자에게 확인을 요청하세요. 연락처와 티켓 코드는 표시하지 않습니다.</p>
-            </details>
+            <p id="staff-manual-search-help">두 글자부터 찾습니다.</p>
+            <p role="status">{refreshing ? "명단을 다시 확인하고 있습니다." : loadError ? "최신 명단을 확인하지 못했습니다. 표시된 출입 상태는 이전 확인 기준입니다." : ""}</p>
             {signedOutLine}
             {manualSearchTerm && deskSourcesAvailable ? (
               <div>
@@ -3520,7 +3673,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                         key={candidate.person.id}
                         eventId={activeScope.eventId}
                         eventName={activeScope.eventName}
-                        placeName={selectedDesk?.name ?? "데스크"}
+                        placeName={selectedDesk?.name ?? "출입구"}
                         actionLabel={selectedDesk?.action === "OUT" ? "퇴장" : "입장"}
                         candidate={candidate}
                         disabled={!ready || writeLocked || submitting || manualRefreshRequired}
@@ -3539,7 +3692,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                     return <li key={person.id} id={`staff-manual-result-${index}`} tabIndex={-1}>
                       <div>
                         <strong>{person.name}</strong>
-                        <span className={prizeStyles.manualCompany}>{person.company || "소속 미입력"}{person.group ? ` · ${person.group}` : ""}</span>
+                        <span className={prizeStyles.manualCompany}>{person.company || "소속 없음"}{person.group ? ` · ${person.group}` : ""}</span>
                         <span className={prizeStyles.manualPills}>
                           <StaffPill tone={person.status === "APPROVED" ? "ok" : person.status === "CANCELLED" ? "danger" : "wait"}>{person.status === "APPROVED" ? "참가 확정" : person.status === "PENDING" ? "승인 대기" : person.status === "WAITLIST" ? "대기 명단" : person.status === "CANCELLED" ? "신청 취소" : "상태 확인 필요"}</StaffPill>
                           <StaffPill tone={presenceTone === "inside" ? "ok" : presenceTone === "review" ? "wait" : "neutral"}>{presenceLabel}</StaffPill>
@@ -3558,7 +3711,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                         <small className={prizeStyles.manualNext}>책임자 승인 후 입장</small>
                       ) : (
                         <ProductButton type="button" variant="secondary" disabled={!ready || writeLocked || submitting || manualRefreshRequired || needsAssistance || person.status !== "APPROVED" || deskHold}
-                          aria-label={`${person.name} ${person.company || "소속 미입력"} ${isExitDesk ? "퇴장" : "입장"} 처리`}
+                          aria-label={`${person.name} ${person.company || "소속 없음"} ${isExitDesk ? "퇴장" : "입장"} 처리`}
                           onClick={() => void submitTicket("", false, person)}>{isExitDesk ? "퇴장" : "입장"}</ProductButton>
                       )}
                     </li>;
@@ -3576,74 +3729,62 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ConsoleDialog>
       ) : null}
       {sheet === "more" && embedded ? (
-        <ConsoleDialog title="더 보기" presentation="drawer" stickyChrome onClose={() => setSheet(null)}>
-          <div className={prizeStyles.moreList}>
-            <ProductButton type="button" variant="ghost" disabled={writeLocked || submitting || deskHold} onClick={() => setSheet("code")}>코드 직접 입력</ProductButton>
-          {activeTask === "desk" && selectedDesk ? (
-            <DeskPoster eventName={activeScope.eventName} slug={embedded.slug} deskId={selectedDesk.id} deskName={selectedDesk.name || "입장"}
-              nametag={selectedDesk.nametag !== false} publicBase={embedded.publicBase}
-              trigger={(open) => <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={open}>안내판 인쇄</ProductButton>} />
-          ) : null}
-            {rewardEnabled && isExitDesk && assignment ? (
-              <ProductButton type="button" variant="ghost" disabled={scanUnknown || receiptLock} onClick={() => setSheet("rewards")}>경품 조회</ProductButton>
-            ) : null}
-            {cameraMounted ? (
-              <ProductButton type="button" variant="ghost" disabled={submitting || scanControlsLocked} onClick={() => { setCameraOpen(false); setSheet(null); }}>카메라 끄기</ProductButton>
-            ) : null}
+        <ConsoleDialog title="받기 설정" onClose={() => setSheet(null)} description="이 기기에만 적용됩니다.">
+          <div className={prizeStyles.setRows}>
             {activeTask === "desk" && activeScope.desks.length > 1 ? (
-              <label className={prizeStyles.sidePaper}>
-                <span>받는 곳</span>
+              <label className={prizeStyles.setRow}>
+                <span><b>받는 곳</b><small>이 기기에서 찍으면 이곳의 기록으로 남습니다.</small></span>
                 <select value={deskId} disabled={scanControlsLocked || submitting} onChange={(event) => { changeDesk(event.target.value); setSheet(null); }}>
                   {activeScope.desks.map((desk) => (
-                    <option key={desk.id} value={desk.id}>{desk.name} · {desk.action === "OUT" ? "퇴장" : "입장"}{desk.open === false ? " · 가동 중지" : ""}</option>
+                    <option key={desk.id} value={desk.id}>{desk.name} · {desk.action === "OUT" ? "퇴장" : "입장"}{desk.open === false ? " · 받지 않음" : ""}</option>
                   ))}
                 </select>
               </label>
             ) : null}
-            {activeTask === "desk" && !isExitDesk && selectedDesk && selectedDesk.nametag !== false ? (
-              <div className={prizeStyles.sidePrint}>
-                <label className={prizeStyles.sidePaper}>
-                  <span>명찰 용지</span>
-                  <select value={paper} onChange={(event) => { const next = event.target.value as NameTagPaper; setPaper(next); saveNameTagPreference({ paper: next }); }}>
-                    {Object.entries(NAMETAG_PAPERS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                </label>
-                <details className={prizeStyles.sideHelp}>
-                  <summary>인쇄 창 없이 바로 뽑기</summary>
-                  <p>이 컴퓨터의 기본 프린터를 명찰 프린터로 정합니다. Chrome을 모두 닫은 뒤, 바로가기 실행 옵션에 <code>--kiosk-printing</code>을 붙여 다시 여세요. 행사 전에 실제 프린터로 확인하세요.</p>
-                </details>
+            {activeTask === "desk" && selectedDesk && selectedDesk.nametag !== false ? (
+              <label className={prizeStyles.setRow}>
+                <span><b>명찰 용지</b><small>명찰 프린터에 넣은 종이 크기입니다.</small></span>
+                <select value={paper} onChange={(event) => { const next = event.target.value as NameTagPaper; setPaper(next); saveNameTagPreference({ paper: next }); }}>
+                  {Object.entries(NAMETAG_PAPERS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            ) : null}
+            <div className={prizeStyles.setRow}>
+              <span><b>소리</b><small>찍을 때마다 소리로 알려 줍니다.</small></span>
+              <Switch label="소리" on={soundOn} onChange={changeSound} />
+            </div>
+            <div className={prizeStyles.setRow}>
+              <span><b>결과 자동 넘김</b><small>결과를 보여 준 뒤 바로 다음 사람을 받습니다.</small></span>
+              <Switch label="결과 자동 넘김" on={cameraOffered ? autoNext : deskAuto} onChange={changeAutoNext} />
+            </div>
+            {activeTask === "desk" && selectedDesk && selectedDesk.nametag !== false && laptop ? (
+              <div className={prizeStyles.setRow}>
+                <span><b>인쇄 창 없이 바로 뽑기</b><small>컴퓨터에서 한 번 해 두면 됩니다.</small></span>
+                <ProductButton type="button" variant="secondary" onClick={() => setSheet("kiosk")}>방법 보기</ProductButton>
               </div>
             ) : null}
-            <label className={prizeStyles.sideToggle}>
-              <input type="checkbox" checked={soundOn} onChange={(event) => setSoundOn(event.target.checked)} />
-              <span>소리</span>
-            </label>
-            <label className={prizeStyles.sideToggle}>
-              <input type="checkbox" checked={autoNext} onChange={(event) => setAutoNext(event.target.checked)} />
-              <span>결과 자동 넘김</span>
-            </label>
-            {selectedDesk ? (
-              <ProductButton type="button" variant="ghost" onClick={() => {
-                // The staff screen of this desk in its own window (second monitor, kiosk, tablet). The same login and
-                // assignment apply; the direction in the address is only what the window asks to confirm.
-                window.open(`/staff/events/${encodeURIComponent(targetEventId)}?desk=${encodeURIComponent(selectedDesk.id)}&as=${selectedDesk.action === "OUT" ? "OUT" : "IN"}`, "_blank", "noopener");
-              }}>새 창으로 열기</ProductButton>
+            {laptop && activeTask === "desk" && operatorViewer ? (
+              <div className={prizeStyles.setRow}>
+                <span><b>단축키</b><small>F2 이름으로 찾기 · F3 입장·퇴장 바꾸기</small></span>
+              </div>
             ) : null}
-            {fullscreenAvailable ? (
-              <ProductButton type="button" variant="ghost" aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{fullscreen ? "전체 화면 끝내기" : "전체 화면"}</ProductButton>
-            ) : null}
-            <ProductLink variant="ghost" href={embedded.setupHref}>접수 설정</ProductLink>
           </div>
         </ConsoleDialog>
       ) : null}
+      {sheet === "kiosk" ? (
+        <ConsoleDialog title="인쇄 창 없이 바로 뽑기" onClose={() => setSheet(null)}
+          footer={embedded ? <ProductButton type="button" variant="secondary" onClick={() => setSheet("more")}>받기 설정으로</ProductButton> : undefined}>
+          <ol className={prizeStyles.setSteps}>{KIOSK_PRINT_STEPS.map((step) => <li key={step}>{step}</li>)}</ol>
+        </ConsoleDialog>
+      ) : null}
       {sheet === "arrivals" && arrivalsOn ? (
-        <ConsoleDialog title="기다리는 사람" presentation="drawer" stickyChrome onClose={() => setSheet(null)}>
+        <ConsoleDialog title="기다리는 사람" onClose={() => setSheet(null)}>
           <ArrivalList view={arrivals.view} error={arrivals.error} selected={waiting?.id ?? ""} titled={false}
             onSelect={(id) => { if (deskHold) { refuseHeld(); return; } setSelectedArrival(id); setArrivalMessage(""); setHanded(""); setSheet(null); if (result.kind !== "idle") prepareNextParticipant(); }} />
         </ConsoleDialog>
       ) : null}
       {sheet === "recent" ? (
-        <ConsoleDialog title="최근 처리" presentation="drawer" stickyChrome onClose={() => setSheet(null)}>
+        <ConsoleDialog title="최근 처리" onClose={() => setSheet(null)}>
           <section className={prizeStyles.workSection} aria-label="최근 처리 기록">
             {correctableCheck && correctTarget ? (
               <div className={prizeStyles.lastScan}>
@@ -3651,8 +3792,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 <ProductButton type="button" variant="ghost" className={prizeStyles.dangerLink} disabled={scanControlsLocked} onClick={() => setSheet("correct")}>잘못 처리했어요</ProductButton>
               </div>
             ) : null}
-      <h2 className="sr-only">최근 처리 · {activeTask === "booth" ? "부스 인증" : "데스크 체크인"}</h2>
-      <p className={prizeStyles.nextStep}>{activeTask === "booth" ? "저장된 부스 인증을 최근 순서로 확인할 수 있습니다." : "처리한 내역을 최근 순서로 확인할 수 있습니다. 같은 티켓을 다시 스캔하면 같은 결과가 나옵니다."}</p>
+      <h2 className="sr-only">최근 처리 · {activeTask === "booth" ? "부스" : "출입구"}</h2>
+      <p className={prizeStyles.nextStep}>{activeTask === "booth" ? "이 부스에서 인증한 기록입니다. 방금 한 것이 맨 위에 있습니다." : `${activeScope.operator && !publicDesk ? "모든 출입구" : "이 출입구"}의 ${isExitDesk ? "퇴장" : "입장"} 기록입니다. 방금 한 것이 맨 위에 있습니다.`}</p>
       {boothVisits.length ? (
         <ul className="activity-list">
           {boothVisits.map((visit) => (
@@ -3664,9 +3805,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ul>
       ) : activeTask === "desk" && !activeScope.checksAvailable ? (
         <ConsoleEmptyState kind="error-soft" icon={<BangIcon />} title="출입 기록을 확인할 수 없습니다. 업무 정보를 다시 확인하세요." />
-      ) : taskChecks.length ? (
+      ) : sheetChecks.length ? (
         <ul className="activity-list">
-          {taskChecks.slice(0, 10).map((check) => {
+          {sheetChecks.slice(0, 10).map((check) => {
             const actionLabel = check.action === "IN" ? "입장" : check.action === "OUT" ? "퇴장" : check.action === "STAMP" ? "부스 인증" : check.action;
             const placeName = activeScope.desks.find((desk) => desk.id === check.deskId)?.name
               ?? activeScope.booths.find((booth) => booth.id === check.deskId)?.name
@@ -3683,13 +3824,13 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           })}
         </ul>
       ) : (
-        <ConsoleEmptyState kind="empty" icon={<ClockIcon />} title="아직 처리 기록이 없습니다." />
+        <ConsoleEmptyState kind="empty" icon={<ClockIcon />} title={activeTask === "desk" ? `아직 ${isExitDesk ? "퇴장" : "입장"}한 사람이 없습니다.` : "아직 처리 기록이 없습니다."} />
       )}
           </section>
         </ConsoleDialog>
       ) : null}
       {sheet === "correct" && (correctableCheck || correctUnknown) ? (
-        <ConsoleDialog title="입장·퇴장 기록 정정" presentation="drawer" stickyChrome onClose={() => setSheet(null)} busy={correcting} canClose={() => !correcting}>
+        <ConsoleDialog title="입장·퇴장 기록 정정" onClose={() => setSheet(null)} busy={correcting} canClose={() => !correcting}>
           <section className={prizeStyles.workSection} aria-label="기록 정정">
             {correctTarget ? <p className={prizeStyles.nextStep}><strong>{correctTarget.name}</strong> · {correctTarget.action === "IN" ? "입장" : correctTarget.action === "OUT" ? "퇴장" : "처리"} 기록을 정정합니다.</p> : null}
             <div className={prizeStyles.reasonChips} role="group" aria-label="정정 사유 예시">
@@ -3702,13 +3843,28 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ConsoleDialog>
       ) : null}
       {sheet === "rewards" && rewardEnabled && isExitDesk && assignment ? (
-        <ConsoleDialog title="경품 확인·수령" presentation="drawer" stickyChrome onClose={() => setSheet(null)} busy={rewardLookupLoading || rewardCollectingId !== null}>
+        <ConsoleDialog title="경품 확인·수령" onClose={() => setSheet(null)} busy={rewardLookupLoading || rewardCollectingId !== null}>
           {rewardPanel}
         </ConsoleDialog>
       ) : null}
+      {prizeWindowOpen && rewardTarget ? (
+        <ConsoleDialog
+          title={`${rewardTarget.name}님${!rewardDataLoaded ? "의 경품을 확인하지 못했습니다" : prizesLeft ? "이 받을 경품이 있습니다" : "의 경품을 모두 건넸습니다"}`}
+          description={!rewardDataLoaded ? "퇴장은 처리했습니다." : prizesLeft ? "퇴장 처리했습니다. 「수령 확인」을 누른 뒤 경품을 건네 주세요." : "퇴장 처리했습니다."}
+          onClose={() => setPrizeView("page")} busy={rewardLookupLoading || rewardCollectingId !== null}
+          footer={<ProductButton type="button" ref={prizeDoneRef} variant={rewardDataLoaded && !prizesLeft ? "primary" : "secondary"} disabled={writeLocked || confirmingDirection} onClick={prepareNextParticipant}>
+            {rewardDataLoaded && !prizesLeft ? "다음 참가자" : "건네지 않고 다음"}
+          </ProductButton>}>
+          {scannerNotice ? <StaffNote key={`prize-notice-${refusalSeq}`} tone="warn" role="alert">방금 찍은 티켓은 처리하지 않았습니다. {rewardDataLoaded && !prizesLeft ? "「다음 참가자」를 누른 뒤 다시 찍어 주세요." : `${rewardTarget.name}님의 경품부터 처리한 뒤 다시 찍어 주세요.`}</StaffNote> : null}
+          {rewardPanel}
+          {rewardDataLoaded ? <PrizeFocus left={prizesLeft} next={prizeDoneRef} /> : null}
+        </ConsoleDialog>
+      ) : null}
+      {rewardAsk.dialog}
+      </DialogsHeldContext.Provider>
     </section>
     {/* Below the scanner screen, never inside it: the first paint of the scanner, its hint and the bar stay as they were. */}
-    {!wide && activeTask === "desk" && deskPanel ? <div className={prizeStyles.deskBelow}>{deskPanel}</div> : null}
+    {!wide && activeTask === "desk" && (consoleStatus ?? deskPanel) ? <div className={prizeStyles.deskBelow}>{consoleStatus ?? deskPanel}</div> : null}
     </>
   );
 }

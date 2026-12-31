@@ -62,7 +62,7 @@ test('the-empty-scan-dock-never-floats-over-the-booth-qr', () => {
   // The dock is shown only when it holds something (the SELF booth task has no
   // scan form), and it folds away once a scan succeeded so the next action is
   // the result, not the old input.
-  assert.match(staffWork, /const scanInputHasWork = activeTask === "desk" \|\|\s*\(activeScope\.stampMode !== "SELF" && boothAvailable/);
+  assert.match(staffWork, /const scanInputHasWork = activeTask === "desk" \|\|\s*\(boothMode !== "SELF" && boothAvailable/);
   // Field layout: the bottom bar holds the scan buttons only while idle, and
   // the SELF booth shows the QR on its own stage with a single quiet button.
   assert.match(staffWork, /\{result\.kind === "idle" && scanInputHasWork \? \(/);

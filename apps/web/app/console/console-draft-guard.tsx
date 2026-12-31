@@ -3,6 +3,8 @@
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { holdLiveReloads } from "../../lib/live-changes";
+
 type DraftGuard = {
   register: (id: string, reason: string) => () => void;
   confirmLeave: () => boolean;
@@ -81,6 +83,9 @@ export function ConsoleDraftGuardProvider({ children }: { children: ReactNode })
       if (!drafts.current.size) window.removeEventListener("beforeunload", beforeUnload);
     };
   }, [beforeUnload]);
+
+  // A change made on another device never moves unsaved input: the screen re-reads after the input is saved or dropped.
+  useEffect(() => holdLiveReloads(() => drafts.current.size > 0), []);
 
   const confirmLeave = useCallback(() => {
     if (!drafts.current.size) return true;

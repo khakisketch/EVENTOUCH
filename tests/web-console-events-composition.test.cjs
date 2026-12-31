@@ -26,7 +26,7 @@ test("approved event list design stays locked", () => {
   assert.equal([...home.matchAll(/<select/gu)].length, 2, "no stage dropdown: the only selects are the calendar's year and month");
   assert.equal([...css.matchAll(/\.liveCard\s*\{[^}]*border:\s*1px/gsu)].length, 1, "the running event is the page's one card");
   assert.match(home, /className=\{styles\.liveCard\}/u);
-  assert.match(home, /개요 열기/u);
+  assert.match(home, /행사 홈 열기/u);
 
   // Reopened 2026-11-20 (owner: 카드 띠도 개수 탭으로): the stage filter is one row of
   // count tabs (CountTabs: aria-pressed buttons, ink fill when chosen); the toggle keeps its queue count.
@@ -168,7 +168,7 @@ test("list body: dark running-event cards, then rows grouped by urgency, upcomin
   assert.match(hero, /<section className=\{styles\.liveCard\} aria-labelledby=\{labelId\}>/u);
   assert.match(hero, /<h3 id=\{labelId\} className=\{styles\.liveName\}>/u, "the audit and assistive tech find a running event by its heading");
   assert.match(hero, /<p className=\{styles\.liveKicker\}>진행 중<\/p>/u);
-  assert.match(hero, /개요 열기\s*<ChevronRightIcon \/>/u);
+  assert.match(hero, /행사 홈 열기\s*<ChevronRightIcon \/>/u);
   assert.match(hero, /participants\?status=PENDING/u, "the approval follow-up the running card had stays, as a quiet sibling link");
   assert.match(css, /\.liveCard\s*\{[^}]*background:\s*var\(--ink\)/su, "a flat ink surface");
   assert.doesNotMatch(css, /\.liveCard\s*\{[^}]*radial-gradient/su, "no glow behind the text");

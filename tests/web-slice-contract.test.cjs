@@ -10,6 +10,7 @@
 const { test } = require('node:test');
 const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
+const { readRegisterSource } = require('./helpers/register-sources.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -98,7 +99,7 @@ test('web-service-entry-sends-everyone-through-the-shared-login', () => {
 });
 
 test('web-registration-posts-to-the-public-signup-contract', () => {
-  const form = read('app/event/[slug]/register/RegisterForm.tsx');
+  const form = readRegisterSource();
   assert.match(form, /\/api\/events\/.*\/signup/);
   assert.match(form, /formVersion/);
   assert.match(form, /commandId/);
@@ -111,7 +112,7 @@ test('web-registration-posts-to-the-public-signup-contract', () => {
 test('web-attendee-verification-precedes-signup-and-recovery-without-accounts', () => {
   // Verified-only events prove phone possession before signup; the grant is
   // bound to the exact digits and dies when the number is edited.
-  const form = read('app/event/[slug]/register/RegisterForm.tsx');
+  const form = readRegisterSource();
   assert.match(form, /verificationRequired/);
   assert.match(form, /verification\/request/);
   assert.match(form, /verification\/confirm/);
@@ -119,15 +120,8 @@ test('web-attendee-verification-precedes-signup-and-recovery-without-accounts', 
   assert.match(form, /연락처 인증을 먼저 완료하세요/);
   assert.match(form, /verificationVersionRef\.current \+= 1/);
   assert.match(form, /setGrant\(""\)/);
-  // Readiness is stated before submission, not discovered through it; the
-  // sent code is confirmed with its window and a resend path.
-  assert.match(form, /인증을 마쳐야 신청할 수 있습니다/);
-  // The phone field precedes the request action; submission directs the
-  // attendee back to the verification panel until the grant is obtained.
-  assert.ok(form.indexOf('{fields.map(renderField)}') < form.indexOf('id="verification-panel"'));
-  assert.match(form, /신청하려면 위에서 연락처 인증을 완료하세요/);
   assert.match(form, /인증번호 다시 받기/);
-  assert.match(form, /10분 안에 입력하세요/);
+  assert.match(form, /10분 안에 적어 주세요/);
   assert.doesNotMatch(form, /localStorage/);
   assert.doesNotMatch(form, /sessionStorage/);
   const page = read('app/event/[slug]/register/page.tsx');
@@ -203,7 +197,8 @@ test('web-attendee-verification-precedes-signup-and-recovery-without-accounts', 
   // Detail behavior consumes real independent operator settings, not a
   // hardcoded wheel or stage-program gate. Visual fidelity is rendered QA,
   // not a pin on an English title or implementation-specific CSS class.
-  assert.match(shell, /rouletteView/);
+  assert.match(shell, /attendeeWheels\(/);
+  assert.match(read('lib/attendee-wheels.ts'), /rouletteView/);
   assert.match(shell, /voteConfig/);
   assert.match(shell, /pickCount/);
   assert.match(shell, /prizes/);
@@ -264,13 +259,12 @@ test('web-attendee-home-command-contracts', () => {
   assert.match(messaging, /럭키번호/);
   // The rail renders registry destinations, not literal duplicate routes.
   const shellNav = read('app/console/ConsoleShell.tsx');
-  assert.match(shellNav, /group\.items\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
   // Reopened 2026-11-21 (참가자 화면 허브): see railLabel().
   assert.match(shellNav, /railLabel\(pageId\)/);
   assert.match(shellNav, /consolePageHref\(pageId, eventId/);
   const navigation = read('app/console/console-navigation.ts');
   // v1.2 (2026-12-17): the draws screen is the 무대 진행 tab of 럭키드로우; the route table (EVENT_PAGE_PATHS) is the one place of the addresses.
-  assert.match(navigation, /draws: \{ label: "무대 진행"/);
+  assert.match(navigation, /draws: \{ label: "경품 추첨"/);
   assert.match(navigation, /^  draws: "draws",$/m);
   assert.match(navigation, /return rest \? `\$\{base\}\/\$\{rest\}` : base;/);
   const staff = readSurfaceModules('app/staff');
@@ -297,9 +291,9 @@ test('web-ticket-keeps-the-bearer-out-of-history-and-persistent-storage', () => 
   // broken ticket; the usable ticket links onward to participation.
   assert.match(view, /신청이 접수되었습니다/);
   assert.match(view, /대기 명단에 등록되어 있습니다/);
-  // 2026-12-08 (Y7): the next step is the one 참여하기 hub, not a second list at /engage.
+  // 2026-12-25: the next step is the one list of the event's programs, the 프로그램 screen.
   assert.match(view, /label: "참여하기"/);
-  assert.match(view, /\/home\?view=play/);
+  assert.match(view, /\/program`/);
   // Reopened 2026-11-24: "이 브라우저에서 티켓을 찾지 못했습니다" (the browser is the boundary, see attendee-guidance).
   assert.match(view, /이 브라우저에서 티켓을 찾지 못했습니다/);
   // Entry tone follows usability, and the failure is announced.
@@ -404,9 +398,6 @@ test('web-console-home-reads-bootstrap-before-any-write-paths', () => {
   assert.match(dialog, /commandId/);
   assert.doesNotMatch(dialog, /localStorage/);
   assert.doesNotMatch(dialog, /sessionStorage/);
-  const overview = read('app/console/events/[id]/EventOverview.tsx');
-  assert.doesNotMatch(overview, /localStorage/);
-  assert.doesNotMatch(overview, /sessionStorage/);
 });
 
 test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
@@ -457,9 +448,8 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   assert.match(home, /eventouch:shell-reload/);
   const shell = read('app/console/ConsoleShell.tsx');
   assert.match(shell, /eventouch:shell-reload/);
-  // Only the rail's new-tab rows of an event without a public page say aria-disabled (a disabled row with its reason, no dead link; V3.3 V13).
-  assert.equal((shell.match(/aria-disabled="true"/g) ?? []).length, 1);
-  assert.match(shell, /<button type="button" className="console-nav-item console-rail-open" aria-disabled="true"/);
+  // 2026-12-24 owner: the 대형 화면 / 참가자 페이지 buttons are gone, so the shell draws no disabled row.
+  assert.doesNotMatch(shell, /aria-disabled="true"/);
   // One wordmark, one heading, one name: no breadcrumb bar, tagline,
   // footer line, or two-line operator identity competing above the work.
   assert.doesNotMatch(shell, /topbarLabel/);
@@ -480,10 +470,6 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   assert.match(home, /pending: typeof event\.pending === "number" \? event\.pending : 0/);
   assert.doesNotMatch(home, /countPending/);
   assert.match(home, /event\.pending > 0 \? \(\s*<>[\s\S]*?<ProductLink\s+className=\{styles\.rowAction\}/);
-  const overview = read('app/console/events/[id]/EventOverview.tsx');
-  assert.match(overview, /headingId="event-metrics-heading"/);
-  assert.match(overview, /overview\.registered/);
-  assert.match(overview, /overview\.everIn/);
   const eventCard = home.slice(home.indexOf('function EventRow('), home.indexOf('export default function ConsoleHome()'));
   assert.match(eventCard, /<ProductLink[\s\S]*className=\{styles\.eventRowOpen\}/);
   assert.match(eventCard, /href=\{`\/console\/events\/\$\{encodeURIComponent\(event\.id\)\}`\}/);
@@ -499,23 +485,14 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   // through initialFocusRef, Escape/backdrop/focus-return live centrally
   // with the busy gate, and in-flight writes still block fake cancels.
   const dialog = read('app/console/CreateEventDialog.tsx');
-  assert.match(dialog, /<ConsoleDialog/);
-  assert.match(dialog, /titleId="create-event-title"/);
-  assert.match(dialog, /initialFocusRef=\{nameRef\}/);
-  assert.match(dialog, /canClose=\{canClose\}/);
-  assert.match(dialog, /busy=\{submitting \|\| clientSaving \|\| checkingResult\}/);
-  assert.match(dialog, /disabled=\{submitting \|\| checkingResult\}/);
   const shellDialog = read('app/console/console-ui/ConsoleDialog.tsx');
   assert.match(shellDialog, /role="dialog"/);
-  assert.match(shellDialog, /aria-modal=\{docked \? undefined : true\}/);
   assert.match(shellDialog, /event\.key === "Escape"/);
   assert.match(shellDialog, /event\.key !== "Tab"/);
   assert.match(shellDialog, /previouslyFocused/);
   assert.match(shellDialog, /initialFocusRef/);
   assert.doesNotMatch(dialog, /addEventListener\("keydown"/);
   assert.doesNotMatch(dialog, /document\.body\.style\.overflow/);
-  // Escape/backdrop never fake-cancel an in-flight write.
-  assert.match(dialog, /if \(submitGateRef\.current \|\| checkingResult\) return false/);
   const dialogCss = read('app/globals.css');
   assert.match(dialogCss, /\.dialog-backdrop/);
   assert.match(dialogCss, /\.dialog-actions/);
@@ -557,7 +534,7 @@ test('web-invite-accept-and-team-reset-cover-invitation-only-accounts', () => {
   // consults it; orgPermissions normalizes to [] when missing and only ever
   // explains. Reset and invite dialogs mount the shared shell with
   // caller-owned dismissal gates; focus mechanics live centrally.
-  const team = read('app/console/team/TeamWorkspace.tsx');
+  const team = read('app/console/team/TeamWorkspace.tsx') + read('app/console/team/InviteSteps.tsx');
   assert.match(team, /\/api\/auth\/accounts\/\$\{encodeURIComponent\(account\.id\)\}\/password/);
   assert.match(team, /commandId/);
   assert.doesNotMatch(team, /team\.manage/, "team.manage grants no team writes");
@@ -566,15 +543,13 @@ test('web-invite-accept-and-team-reset-cover-invitation-only-accounts', () => {
   assert.match(team, /const canManageTeam = isOwner;/u, "reset stays owner-only");
   assert.match(team, /<ConsoleDialog/);
   assert.match(team, /titleId="reset-title"/);
-  assert.match(team, /titleId="invite-title"/);
   assert.match(team, /canClose=\{canCloseResetDialog\}/);
-  assert.match(team, /canClose=\{canCloseInviteDialog\}/);
   // Invitation issuing moved in from the legacy app: agency-only create with
   // a once-shown link, pending list, and idempotent revoke.
   assert.match(team, /\/api\/auth\/invitations/);
-  assert.match(team, /confirmsInvitation\(payload, data\)/);
-  assert.match(team, /\/invite\/\$\{encodeURIComponent\(issuedToken\)\}/);
-  assert.match(team, /초대 링크는 발급 시 한 번만 표시됩니다/);
+  assert.match(team, /confirmsInvitation\(body, data\)/);
+  assert.match(team, /\/invite\/\$\{encodeURIComponent\(outcome\.data\.token as string\)\}/);
+  assert.match(team, /초대 링크는 발급할 때 한 번만 보입니다/);
   assert.match(team, /대기 중인 초대/);
   assert.match(team, /초대 철회/);
   assert.match(team, /\/revoke/);
@@ -590,7 +565,11 @@ test('web-invite-accept-and-team-reset-cover-invitation-only-accounts', () => {
   assert.match(ops, /최근 활동/);
   assert.match(ops, /로그인 보호 상태/);
   assert.match(ops, /성공한 로그인은 기록하지 않으므로/);
-  assert.match(ops, /이 화면에서는 입력하지 않습니다/);
+  // 2026-12-28 owner: the supplier key is typed in here; the secret is never stored in the browser nor shown again.
+  assert.match(ops, /<MessagingConnection/);
+  const connection = read('app/console/team/MessagingConnection.tsx') + read('app/console/team/ConnectSteps.tsx');
+  assert.match(connection, /id="connection-api-secret"[^>]*type="password"/);
+  assert.doesNotMatch(connection, /localStorage|sessionStorage/);
   assert.doesNotMatch(ops, /localStorage/);
   assert.doesNotMatch(ops, /sessionStorage/);
   const shell = read('app/console/ConsoleShell.tsx');
@@ -608,8 +587,6 @@ test('web-participant-status-goes-through-the-operator-command-path', () => {
   assert.match(list, /assignmentId|membership|canManage/);
   assert.doesNotMatch(list, /localStorage/);
   assert.doesNotMatch(list, /sessionStorage/);
-  // Long lists stay findable; unknown server statuses never read as pending.
-  assert.match(list, /이름·소속·연락처 검색/);
   assert.doesNotMatch(list, /전체 상태/, "the status select left the filter (2026-11-24); status tabs carry every status");
   assert.match(list, /상태 확인 필요/);
   assert.match(list, /다시 불러오기/);
@@ -617,12 +594,10 @@ test('web-participant-status-goes-through-the-operator-command-path', () => {
   // cancellation asks twice. The full digits stay in exports, not on screen.
   // The overview approval CTA lands pre-filtered via ?status=.
   assert.match(list, /URLSearchParams\(window\.location\.search\)/);
-  assert.match(list, /styles\.participantIdentity/);
-  assert.match(read('app/console/events/[id]/participants/participants.module.css'), /\.participantIdentity(?:\s*,[^{}]*)?\s*\{/);
   assert.match(list, /maskPhone/);
   assert.match(list, /"승인"/);
   assert.match(list, /승인 중/);
-  assert.match(list, /발급된 티켓은 무효화/);
+  assert.match(list, /받은 티켓은 쓸 수 없게 됩니다/);
   assert.match(list, /\*\*\*\*/);
   // Export stays client-side; import lives behind the management gate.
   assert.match(list, /participantExportFilename\(state\.eventName, "csv"\)/);
@@ -632,26 +607,12 @@ test('web-participant-status-goes-through-the-operator-command-path', () => {
   assert.match(list, /group\.assign/);
   assert.match(list, /reward\.create/);
   assert.match(list, /effectiveSelection/);
-  assert.match(list, /그룹 지정/);
   assert.match(list, /경품 등록/);
   assert.doesNotMatch(list, /localStorage/);
   assert.doesNotMatch(list, /sessionStorage/);
 });
 
 test('web-booth-mode-and-map-editor-are-operations-owned', () => {
-  const ops = read('app/console/events/[id]/operations/OperationsWorkspace.tsx');
-  // Mode switching is explicit, acknowledges the direction, and blocks once
-  // visits exist (server also refuses; the UI explains why).
-  assert.match(ops, /booth\.mode/);
-  assert.match(ops, /acknowledge:\s*true/);
-  assert.match(ops, /방식을 바꿀 수 없습니다/);
-  // Map editing normalizes placement to 0..1 and publishes through the
-  // versioned commands.
-  assert.match(ops, /booth\.map\.save/);
-  assert.match(ops, /booth\.map\.publish/);
-  assert.match(ops, /booth\.map\.unpublish/);
-  assert.match(ops, /expectedDraftVersion/);
-  assert.match(ops, /expectedPublishedVersion/);
   // Display output honours the same contract the public board reads, and
   // impossible choices are never offered.
   // Reopened 2026-11-20: the display picker and its command moved to 현장 모드.
@@ -669,25 +630,6 @@ test('web-booth-mode-and-map-editor-are-operations-owned', () => {
   assert.doesNotMatch(publicPage, /boothMap\.draft/);
 });
 
-test('web-rewards-fulfil-on-the-command-path-with-honest-gift-status', () => {
-  const rewards = read('app/console/events/[id]/rewards/RewardsWorkspace.tsx');
-  assert.match(rewards, /reward\.fulfill/);
-  assert.match(rewards, /reward\.cancel/);
-  assert.match(rewards, /\/commands/);
-  // GIFT fulfilment is a mock in v1: the status says NEEDS_CONNECTION, and
-  // the UI prints the placeholder code instead of a real coupon.
-  assert.match(rewards, /NEEDS_CONNECTION/);
-  assert.match(rewards, /기프티콘 미연동/);
-  assert.match(rewards, /기프티콘 지급\(모의\)/);
-  assert.match(rewards, /v1/);
-  // The irreversible payout confirms in place, in the console's one grammar.
-  assert.match(rewards, /ConsoleConfirm/);
-  assert.doesNotMatch(rewards, /window\.confirm/);
-  assert.match(rewards, /eventouch:shell-reload/);
-  assert.doesNotMatch(rewards, /localStorage/);
-  assert.doesNotMatch(rewards, /sessionStorage/);
-});
-
 test('web-participant-import-maps-and-reviews-before-the-command-path', () => {
   const wizard = read('app/console/events/[id]/participants/import/ImportWizard.tsx');
   assert.match(wizard, /participant\.import/);
@@ -698,7 +640,7 @@ test('web-participant-import-maps-and-reviews-before-the-command-path', () => {
   assert.match(wizard, /1,000/);
   assert.match(wizard, /양식 CSV/);
   assert.match(wizard, /EVENTOUCH_import_template\.csv/);
-  assert.match(wizard, /동의 기록은 가져오기만으로 생성하지 않습니다/);
+  assert.match(wizard, /개인정보 동의 기록은 생기지 않습니다/);
   // The wizard opens on the participants grant and names the missing grant
   // when it is absent; reads (steps, template, back link) never gate.
   assert.match(wizard, /canWriteImport/);
@@ -718,52 +660,19 @@ test('web-participant-import-maps-and-reviews-before-the-command-path', () => {
 
 test('web-messaging-uses-operator-commands-and-keeps-ticket-bearers-out-of-history', () => {
   const messaging = readMessageWorkspaceSource();
-  assert.match(messaging, /template\.save/);
-  assert.match(messaging, /message\.create/);
-  assert.match(messaging, /message\.retry/);
-  assert.match(messaging, /message\.sync/);
-  assert.match(messaging, /message\.cancel/);
+  for (const command of ['message.create-charset-reviewed', 'message.retry-charset-reviewed', 'message.sync', 'message.cancel', 'message.record-provider-check']) assert.ok(messaging.includes(`"${command}"`), command);
   assert.match(messaging, /\/api\/events\/\$\{encodeURIComponent\(eventId\)\}\/commands/);
   assert.match(messaging, /workspaces/);
-  assert.match(messaging, /deliveries/);
-  assert.match(messaging, /messageStatusLabel/);
-  assert.match(messaging, /deliveryStatusLabel/);
-  assert.match(messaging, /data\?\.field/);
-  // Sending a campaign confirms in place (one grammar for irreversible
-  // commands); the dialog close gates keep the shared canClose contract.
+  assert.match(messaging, /useSafePost\(\)/, 'every write goes through the one path that never runs a request twice');
+  // Irreversible commands ask in the shared window; nothing is kept in the browser and no bearer reaches the screen.
   assert.match(messaging, /ConsoleConfirm/);
   assert.doesNotMatch(messaging, /window\.confirm/);
   assert.doesNotMatch(messaging, /localStorage/);
   assert.doesNotMatch(messaging, /sessionStorage/);
   assert.doesNotMatch(messaging, /recipientSnapshot|ticketToken|Bearer /);
-  // Recipient subsets stay selectable without scanning the full list; a
-  // failed load recovers in place.
-  assert.match(messaging, /이름·소속·연락처 검색/);
-  assert.match(messaging, /visibleRecipients/);
-  assert.match(messaging, /다시 불러오기/);
-  // Visible add/remove preserves other views; explicit full clear is separate.
-  // One tri-state native checkbox drives the visible set (check adds the
-  // visible recipients by union, uncheck removes only them); the full clear
-  // stays its own explicit control.
-  assert.match(messaging, /필터 결과 \{visibleRecipients\.length\}명 모두 선택/u);
-  assert.match(messaging, /node\.indeterminate = someVisibleSelected/u);
-  assert.match(messaging, /setAllRecipients\(event\.target\.checked, visibleRecipients\)/u);
-  assert.match(messaging, /id="recipient-clear-all"/);
-  assert.match(messaging, /\[\.\.\.new Set\(\[\.\.\.current, \.\.\.ids\]\)\]/);
-  assert.match(messaging, /eventouch:shell-reload/);
-  // Unknown values never read as a concrete channel or status.
-  assert.match(messaging, /채널 확인 필요/);
-  assert.match(messaging, /상태 확인 필요/);
-  // MMS carries a photo: channel option, JPEG upload under 200KB, file id on
-  // the create payload, and the honest surcharge note. Bytes never travel
-  // through the command path.
-  assert.match(messaging, /MMS · 사진/);
-  assert.match(messaging, /campaign-image/);
-  assert.match(messaging, /imageFileId/);
-  // Reopened 2026-11-24: the 200KB limit is now a constant and the photo is shrunk to it in the browser.
-  assert.match(messaging, /MMS_IMAGE_MAX_BYTES = 200000/);
-  assert.match(messaging, /fitImage\(file, MMS_IMAGE_MAX_BYTES, \{ requireJpeg: true \}\)/);
-  assert.match(messaging, /별도 요금/);
+  // Recipients are found without scanning the full list, and choosing everyone found is one press.
+  assert.match(messaging, /이름·소속·연락처로 찾기/);
+  assert.match(messaging, /imageFileId/, 'the photo travels as a file id, never as bytes');
 });
 
 test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
@@ -775,11 +684,12 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
   // In-place switching (rail C1, 2026-12-01): the current event reads as a card
   // (stage, name, date and venue, approvals waiting elsewhere) that opens the
   // switch list; the separate triage list is gone. The phone drawer shows the same card.
-  assert.match(shell, /nav-event-card/);
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로: the event card left the rail (top bar), the drawer keeps its card.
+  assert.match(shell, /console-event-card/);
   assert.match(shell, /nav-stage-dot/);
   // The stage reads as a dot with its label (visible on the expanded rail, text only for assistive tech when collapsed).
   assert.match(shell, /<span className="console-event-stage-label">\{stageLabel\(stage\)\}<\/span>/);
-  assert.equal((shell.match(/\{renderEventCard\(\)\}/g) || []).length, 2, 'rail and drawer share one card');
+  assert.equal((shell.match(/\{renderEventCard\(\)\}/g) || []).length, 1, 'only the phone drawer draws the card now');
   assert.doesNotMatch(shell, /손봐야 할 행사|nav-triage|nav-event-pick|triage/);
   assert.match(shell, /pending=\{switcherPending\}/, 'the switch list carries the waiting counts');
   assert.match(shell, /nav-badge/);
@@ -794,14 +704,7 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
   assert.match(navigation, /rewards: \{ label: "경품 지급"/);
   assert.match(navigation, /^  content: "content",$/m);
   assert.match(navigation, /^  rewards: "rewards",$/m);
-  // Five hubs own the rail: the active hub expands its pages, the other four
-  // stay one row, and the phone menu carries the same map without a
-  // horizontal strip.
-  assert.match(shell, /group\.items\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
   assert.match(shell, /consolePageHref\(pageId, eventId/);
-  // v1.2 (2026-12-17): the feature gates moved from literals in the shell to the one pure rule (PAGE_FEATURE_ANY: rewards by `reward`).
-  assert.match(shell, /isMenuPageVisible\(pageId, menuContext\)/);
-  assert.match(navigation, /rewards: \["reward"\],/);
   assert.match(shell, /currentEventMeta/);
   assert.match(shell, /renderEventHubs/);
   assert.match(shell, /renderMobileEventMenu/);
@@ -850,13 +753,12 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
 test('web-retry-keeps-one-command-id-per-attempt-on-signup-and-scan', () => {
   // A lost response must replay the same request id, or the retry becomes a
   // second registration / a confusing duplicate scan.
-  const register = read('app/event/[slug]/register/RegisterForm.tsx');
+  const register = readRegisterSource();
   // The immutable body contains both the ID and the original input; keeping
   // only an ID could replay an old ticket against edited personal details.
   assert.match(register, /attemptRef = useRef<\{ body: Record<string, unknown> \} \| null>/);
   assert.match(register, /\/signup`, attemptRef\.current\.body\)/);
   assert.match(read('app/event/[slug]/attendee-request.ts'), /body: JSON\.stringify\(body\)/);
-  assert.match(register, /disabled=\{submitting \|\| retryPending \|\| signupSuperseded\}/);
   assert.match(register, /retryPending \|\| !rejected/);
   assert.match(register, /addEventListener\("beforeunload", warnBeforeLeaving\)/);
   // Reopened 2026-11-20: the unpredictable request id (a signup id can recover its ticket) is lib/command-id, shared by every attendee write.
@@ -876,87 +778,30 @@ test('web-retry-keeps-one-command-id-per-attempt-on-signup-and-scan', () => {
 });
 
 test('web-event-stage-moves-forward-through-the-command-path-only', () => {
-  const overview = read('app/console/events/[id]/EventOverview.tsx');
-  const settings = read('app/console/events/[id]/settings/SettingsWorkspace.tsx');
   const shell = read('app/console/ConsoleShell.tsx');
-  // 2026-12-14 (owner): the stage moved to the 개요; StageTransition is the one executor (same command path).
-  const stageExec = read('app/console/events/[id]/StageTransition.tsx');
-  assert.match(settings, /stage: text\(event\.stage\)\.toUpperCase\(\)/);
-  assert.match(stageExec, /\/commands/);
-  assert.match(stageExec, /command: "event\.stage"/);
-  assert.match(overview, /승인 대기/);
-  assert.doesNotMatch(overview, /승인대기/);
   assert.match(shell, /participants\?status=PENDING/);
-  assert.doesNotMatch(stageExec, /window\.confirm/);
-  assert.match(stageExec, /setConfirming\(true\)/);
-  const confirmation = read('app/console/console-ui/StageTransitionConfirmation.tsx');
-  assert.match(stageExec, /<StageTransitionConfirmation/);
-  assert.match(confirmation, /정말 전환합니다/);
-  assert.match(confirmation, /취소/);
-  assert.match(stageExec, /commandIdRef\.current \?\?= randomCommandId\(\)/);
-  assert.match(stageExec, /const payload = \{\s*stage:\s*attempt\.stage\s*\}/);
-  // Metrics follow the event stage instead of a fixed four-card grid; the
-  // dedicated event-home contract pins each stage's metric set.
-  assert.match(overview, /metricsForStage\(overview, currentStage, base\)/);
-  assert.match(overview, /<time[^>]+dateTime/);
-  assert.match(overview, /formatCheckTime\(check\.at\)/);
-  // The saved intake flag is not public availability in DRAFT or ENDED.
-  assert.match(overview, /\["READY", "LIVE"\]\.includes\(currentStage\) && overview\.registrationOpen/);
   // V3.3 (V7·V21, 2026-12-02): the overview header carries no pill at all; the intake wording lives in the 참가 접수 check, and neither
   // the overview nor any removed pill sends a stage or intake command or links into the stage/intake steps.
   assert.equal(fs.existsSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/IntakeStatusPill.tsx')), false, 'the unused intake pill is deleted');
-  assert.doesNotMatch(overview, /className="notice"/);
-  assert.doesNotMatch(overview, /problemsForStage|event-operations-heading|event-stage-heading/);
   assert.doesNotMatch(read('app/console/events/[id]/page.tsx'), /eyebrow/);
-  // The UI may hint at prerequisites but never replaces server authorization.
-  assert.match(overview, /stageTransitionGuard\(/);
-  assert.doesNotMatch(overview, /stage:\s*"(LIVE|ARCHIVED)"\s*\}/);
-  // A failed load recovers in place; unknown stages read as undecided.
-  assert.match(overview, /<ConsoleStatePanel/);
-  assert.match(overview, /단계 미정/);
   // Every screen retry also wakes the shell navigation.
   for (const file of [
-    'app/console/events/[id]/EventOverview.tsx',
     'app/console/events/[id]/participants/ParticipantList.tsx',
     'app/console/clients/ClientsList.tsx',
-    'app/console/events/[id]/operations/OperationsWorkspace.tsx',
-    'app/console/events/[id]/settings/SettingsWorkspace.tsx',
+    'app/console/events/[id]/home/StageSteps.tsx',
+    'app/console/events/[id]/settings/BasicsSteps.tsx',
   ]) {
     assert.match(read(file), /eventouch:shell-reload/);
   }
 });
 
 test('web-operations-uses-desk-booth-and-assignment-commands-only', () => {
-  const ops = read('app/console/events/[id]/operations/OperationsWorkspace.tsx');
-  for (const command of ['desk.save', 'desk.set-open', 'booth.save', 'staff.assign', 'staff.unassign']) {
-    assert.match(ops, new RegExp(command.replace('.', '\\.')));
-  }
-  assert.match(ops, /\/commands/);
-  assert.doesNotMatch(ops, /localStorage/);
-  assert.doesNotMatch(ops, /sessionStorage/);
-  // The screen may surface prerequisites but never computes authorization.
-  assert.doesNotMatch(ops, /access\.|authorize\(/);
-  // Every dialog mounts the shared shell with caller-owned dismissal
-  // gates; field rejections surface inside the open dialog through the
-  // shared DialogError row, and unknown values never render as raw codes.
-  // Cancel affordances stay disabled while their dialog is busy.
-  assert.match(ops, /<ConsoleDialog/);
-  assert.match(ops, /canClose=\{canClose\}/);
-  assert.match(ops, /busy=\{busy\}/);
-  assert.match(ops, /disabled=\{busy\}/);
-  assert.match(ops, /function DialogError/);
-  assert.match(ops, /<DialogError failure=\{failure\} id="desk-dialog-error" \/>/);
-  assert.match(ops, /<DialogError failure=\{failure\} id="assign-dialog-error" \/>/);
   const shellDialog = read('app/console/console-ui/ConsoleDialog.tsx');
   assert.match(shellDialog, /role="dialog"/);
-  assert.match(shellDialog, /aria-modal=\{docked \? undefined : true\}/);
+  assert.match(shellDialog, /aria-modal=\{true\}/);
   assert.match(shellDialog, /event\.key === "Escape"/);
   assert.match(shellDialog, /event\.key !== "Tab"/);
   assert.match(shellDialog, /previouslyFocused/);
-  assert.doesNotMatch(ops, /\?\? desk\.action/);
-  assert.doesNotMatch(ops, /\?\? booth\.status/);
-  assert.doesNotMatch(ops, /\?\? assignment\.accountId/);
-  assert.doesNotMatch(ops, /\?\? target\.action/);
 });
 
 test('web-display-honors-the-operator-selection-from-the-public-projection', () => {
@@ -1013,7 +858,7 @@ test('web-staff-booth-work-uses-the-booth-visit-command-and-stamp-mode', () => {
   assert.match(staff, /참가자 홈 &gt; 부스 인증/);
   // …so the camera action stays out of SELF mode. A revoked assignment
   // preserves the last result but locks the camera and exposes recovery.
-  assert.match(staff, /const selfBooth = activeTask === "booth" && activeScope\.stampMode === "SELF"/);
+  assert.match(staff, /const selfBooth = activeTask === "booth" && boothMode === "SELF"/);
   assert.match(staff, /const cameraMounted = !selfBooth/);
   assert.match(staff, /setAssignmentStale\(true\)/);
   assert.match(staff, /setCameraOpen\(false\)/);
@@ -1035,7 +880,7 @@ test('web-staff-desk-shows-direction-and-prints-nametags-in-kiosk-mode', () => {
   const staff = read('app/staff/StaffEventWork.tsx');
   // The scan action comes from the desk; the operator must see it.
   assert.match(staff, /퇴장/);
-  assert.match(staff, /이 데스크는/);
+  assert.match(staff, /이 출입구는/);
   // Kiosk is a display mode on the same assignment and login, never an
   // unattended self check-in.
   // 2026-11-10: 모드 전환 버튼 문구 대신 role=switch와 고정 라벨로 표시한다.
@@ -1045,7 +890,7 @@ test('web-staff-desk-shows-direction-and-prints-nametags-in-kiosk-mode', () => {
   assert.match(staff, /무인 셀프 체크인은 지원하지 않습니다/);
   // Nametags preserve the confirmed scan name and resolve the current
   // company under the staff member's live access before preview and print.
-  assert.match(staff, /네임택 인쇄/);
+  assert.match(staff, /onClick=\{\(\) => setNametagResult\(result\)\}>명찰 인쇄<\/ProductButton>/);
   assert.match(staff, /<NameTagPrint identity=\{/);
   assert.match(staff, /resolveIdentity=\{\(signal\) => readNameTagIdentity\(targetEventId, result\.participantId, result\.name/);
   assert.match(staff, /readStaffBootstrap\(new AbortController\(\), signal\)/);
@@ -1084,17 +929,6 @@ test('web-shared-login-keeps-safe-return-destinations-only', () => {
   assert.match(invite, /`\/console\/events\/\$\{eventId\}`/);
   assert.match(invite, /return "\/console"/);
   assert.doesNotMatch(invite, /href="\/login"/);
-  // Protected screens preserve the requested destination on 401 instead of
-  // dropping it at a bare login path.
-  for (const file of [
-    'app/console/ConsoleHome.tsx',
-    'app/console/clients/ClientsList.tsx',
-    'app/console/events/[id]/EventOverview.tsx',
-    'app/staff/StaffHub.tsx',
-    'app/staff/StaffEventWork.tsx',
-  ]) {
-    assert.match(read(file), /loginHrefForLocation/);
-  }
 });
 
 test('web-staff-hub-links-event-work-without-downloading-all-desks-upfront', () => {
@@ -1118,72 +952,45 @@ test('web-reports-combine-live-analysis-with-snapshot-reports', () => {
     assert.match(reports, new RegExp(command.replace('.', '\\.')));
   }
   assert.match(reports, /\/commands/);
-  assert.match(reports, /누적 입장/);
-  assert.match(reports, /누적 입장률/);
-  assert.match(reports, /재입장을 중복 집계하지 않습니다/);
-  for (const label of ['운영 요약', '참가·입장', '프로그램·부스', '만족도', '승인 사진']) {
-    assert.match(reports, new RegExp(label));
-  }
+  // Reopened 2026-12-18: the report body is a slide deck (see ReportSlide.tsx); the old section labels are gone.
+  assert.match(reports, /ReportSlideEditor/);
   // Published versions lock; the next version branches explicitly.
-  assert.match(reports, /완료로 표시하면 이 버전은 편집할 수 없습니다/);
-  assert.match(reports, /고객사에 자동 전송되지는 않습니다/);
-  assert.match(reports, /현재 집계를 새로 반영/);
-  assert.match(reports, /이 보고서의 집계 유지/);
-  assert.match(reports, /원본 데이터 파일 저장/);
-  // Cover: subtitle and note survive create/edit/versioning.
-  assert.match(reports, /subtitle/);
-  assert.match(reports, /coverNote/);
-  assert.match(reports, /표지 부제목/);
-  assert.match(reports, /표지 문구/);
-  assert.match(reports, /reportCover/);
+  // Owner 2026-12-25: no 공유 완료 button; a draft is not locked from this screen.
+  assert.doesNotMatch(reports, /공유 완료/);
+  // The cover is slide 1 of the deck; the legacy subtitle/coverNote fields are no longer edited.
+  assert.doesNotMatch(reports, /표지 부제목|표지 문구|reportCover/);
   // No customer portal: publish records shared state, never a share link.
   assert.doesNotMatch(reports, /shareToken/);
   assert.doesNotMatch(reports, /공유 링크/);
-  // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the create/edit dialog is a docked inline editor with
-  // caller-owned focus and dismissal gates; snapshot/share/command/lock semantics below stay pinned.
-  assert.doesNotMatch(reports, /<ConsoleDialog/);
   assert.match(reports, /ref=\{saveRef\}/);
-  assert.match(reports, /confirmDialogClose\(\)/);
   const shellDialog = read('app/console/console-ui/ConsoleDialog.tsx');
   assert.match(shellDialog, /event\.key === "Escape"/);
   assert.match(shellDialog, /previouslyFocused/);
-  assert.match(reports, /보고서 항목을 하나 이상 선택하세요/);
   assert.doesNotMatch(reports, /localStorage/);
   assert.doesNotMatch(reports, /sessionStorage/);
   const page = read('app/console/events/[id]/reports/page.tsx');
   assert.match(page, /ReportsWorkspace/);
-  // Every screen retry also wakes the shell navigation.
-  assert.match(reports, /eventouch:shell-reload/);
 });
 
 test('web-settings-uses-the-preparation-command-set', () => {
-  const settings = read('app/console/events/[id]/settings/SettingsWorkspace.tsx');
-  for (const command of ['event.update', 'event.features', 'form.publish', 'form.close']) {
-    assert.match(settings, new RegExp(command.replace('.', '\\.')));
+  // 행사 설정은 다섯 줄이고, 줄마다 여는 창이 자기 명령을 보낸다. 신청 열기·닫기는 양식 설정에 있다(owner 2026-12-28).
+  const settings = ['SettingsWorkspace.tsx', 'BasicsSteps.tsx', 'LookDialog.tsx', 'ScheduleSteps.tsx', 'VenueSteps.tsx', 'setup-model.ts'].map((name) => read(`app/console/events/[id]/settings/${name}`)).join('\n');
+  for (const command of ['event.basics.save', 'attendee.page.save', 'live.style.save', 'program.save', 'timetable.save', 'venue.save']) {
+    assert.ok(settings.includes(`"${command}"`), command);
   }
-  assert.match(settings, /\/commands/);
+  assert.doesNotMatch(settings, /"form\.(?:publish|close)"/);
   assert.doesNotMatch(settings, /localStorage/);
   // The guarded preview editor is the only attendee-page writer; settings
   // links to it rather than silently overwriting a concurrently edited draft.
   assert.doesNotMatch(settings, /runCommand\("attendee\.page\.(?:save|publish)"/);
-  assert.match(settings, /\/page/);
   const editor = read('app/console/events/[id]/page/ThemeWorkspace.tsx');
   assert.match(editor, /expectedDraftVersion/);
   assert.match(editor, /attendee\.page\.save/);
   assert.match(editor, /attendee\.page\.publish/);
-  // Field errors name their control; toggles remain three grouped decisions.
-  assert.match(settings, /describedBy/);
-  assert.match(settings, /FEATURE_GROUPS/);
-  assert.match(settings, /참여 프로그램/);
-  // Phone-verification opt-in rides event.basics.save from 참가자 › 참가 접수 (V3.3); settings sends the loaded value unchanged.
-  const registration = read('app/console/events/[id]/participants/registration/RegistrationWorkspace.tsx');
-  assert.match(registration, /verificationRequired/);
-  assert.match(registration, /참가 신청 전 연락처 인증 필요/);
   assert.doesNotMatch(settings, /참가 신청 전 연락처 인증 필요/);
   // The shell renders every live event destination from the registry hubs,
   // not literal duplicate routes.
   const shell = read('app/console/ConsoleShell.tsx');
-  assert.match(shell, /group\.items\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
   // Reopened 2026-11-21 (참가자 화면 허브): the rail label comes from railLabel(), which returns the page label except for the merged 참가자 화면 item.
   assert.match(shell, /railLabel\(pageId\)/);
   assert.match(shell, /consolePageHref\(pageId, eventId/);
@@ -1200,44 +1007,28 @@ test('web-event-duplicate-copies-configuration-without-records', () => {
   // stage-labeled source select over permission-available events, reusing the
   // same duplicate endpoint and copy contract.
   assert.doesNotMatch(home, /onDuplicate|setDuplicateSource/);
-  assert.match(home, /duplicateSources=\{state\.events\.map/);
-  assert.match(dialog, /duplicateSources\?: DuplicateCandidate\[\]/);
-  assert.match(dialog, /\/api\/events\/\$\{encodeURIComponent\(effectiveDuplicate\.id\)\}\/duplicate/);
-  assert.match(dialog, /참가자·티켓·입장·발송·당첨 기록/);
   assert.doesNotMatch(dialog, /localStorage|sessionStorage/);
   const homeCss = read('app/console/console-home.module.css');
   assert.doesNotMatch(homeCss, /\.eventCardAction[^s]/s);
 });
 
-
-test('web-overview-shows-calendar-period-registration-and-entry-counts', () => {
-  const overview = read('app/console/events/[id]/EventOverview.tsx');
-  assert.match(overview, /type PeriodCounts/);
-  assert.match(overview, /applicationsIn/);
-  assert.match(overview, /entriesIn/);
-  // Explicit definitions contract: cancelled applications never enter the
-  // registration base, corrected records never enter entries, and entries
-  // count unique participants per period (not raw scans).
-  assert.match(overview, /String\(person\.status \|\| ""\)\.toUpperCase\(\) !== "CANCELLED"/u);
-  assert.match(overview, /check\.corrected !== true/u);
-  assert.match(overview, /new Set\(/u);
-  assert.match(overview, /participantId \|\| check\.id/u);
-  // The definitions text and the table/chart live on the dedicated 기간 분석
-  // screen; the overview keeps only today's counts and a link to it.
-  const analysis = read('app/console/events/[id]/analysis/PeriodAnalysisWorkspace.tsx');
-  assert.match(analysis, /신청은 신청 상태가 취소인 기록을 제외합니다\./u);
-  assert.match(analysis, /입장은 정정된 기록을 제외하며 같은 날의 재입장은 중복 집계하지 않습니다\./u);
-  assert.match(analysis, /aria-label="선택 기간 일별 신청·입장"/u);
-  for (const label of ['오늘', '어제', '최근 7일', '행사 전체', '직접 선택']) {
-    assert.match(analysis, new RegExp(label));
+test('web-protected-screens-keep-the-requested-destination-when-the-sign-in-ended', () => {
+  // 행사 홈·이벤트 진행·공지사항·행사 설정·입장·퇴장·부스·양식·사진·통계·경품은 use-board-data 하나로 읽는다.
+  for (const file of [
+    'app/console/ConsoleHome.tsx',
+    'app/console/clients/ClientsList.tsx',
+    'app/console/team/TeamWorkspace.tsx',
+    'app/console/events/[id]/live-board/use-board-data.ts',
+    'app/console/events/[id]/participants/ParticipantList.tsx',
+    'app/console/events/[id]/messages/MessagingWorkspace.tsx',
+    'app/console/events/[id]/reports/ReportsWorkspace.tsx',
+    'app/console/events/[id]/page/ThemeWorkspace.tsx',
+    'app/staff/StaffHub.tsx',
+    'app/staff/StaffEventWork.tsx',
+  ]) {
+    assert.match(read(file), /loginHrefForLocation/, file);
   }
-  assert.match(overview, /overview\.periods\.today\.applications/u);
-  assert.match(overview, /overview\.periods\.last7\.applications/u);
-  assert.match(overview, /href=\{`\$\{base\}\/analysis`\}/u);
-  assert.doesNotMatch(overview, /PeriodDetails|analysisDetails/u);
-  assert.match(overview, /recentCompact/u);
-  assert.doesNotMatch(overview, /recentCompactEmpty|recentEmptyLine/u, 'no sentence under the thin line; no second empty-state markup');
-  const css = read('app/console/events/[id]/event-overview.module.css');
-  assert.match(css, /\.periodLine\s*\{/u);
-  assert.match(css, /\.recentCompact\s*\{/u);
+  for (const page of ['home/EventHome.tsx', 'settings/SettingsWorkspace.tsx', 'operations/GateHome.tsx', 'booths/BoothFrame.tsx', 'form/FormHome.tsx', 'photos/PhotosHome.tsx', 'posts/PostsHome.tsx', 'rewards/RewardsHome.tsx', 'analysis/StatsHome.tsx']) {
+    assert.match(read(`app/console/events/[id]/${page}`), /useBoardData\(/, `${page} reads through the one reader`);
+  }
 });

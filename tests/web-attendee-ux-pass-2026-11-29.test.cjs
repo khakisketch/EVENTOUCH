@@ -4,6 +4,7 @@
 // progress line reads as one line with a clear link, the consent block states retention honestly,
 // and the home says "티켓 필요" once instead of under every entry.
 const assert = require("node:assert/strict");
+const { readRegisterSource } = require("./helpers/register-sources.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
@@ -24,28 +25,12 @@ test("engage without a ticket offers signup when intake is open and only the fac
   assert.match(engage, /organizerContactLine\(contact\)/u);
 });
 
-test("the application progress line shares one size and the jump is a labelled underlined link", () => {
-  const form = read(`${EVENT}/register/RegisterForm.tsx`);
-  const css = read(`${EVENT}/register/register.module.css`);
-  assert.match(form, /\{nextProgressStep\.label\}\{versionNeedsRefresh \? "" : " 칸으로 이동"\}/u);
-  assert.doesNotMatch(form, /바로가기/u);
-  const message = css.match(/\.progressMessage\s*\{[^}]*\}/su)[0];
-  const jump = css.match(/\.progressJumpText\s*\{[^}]*\}/su)[0];
-  for (const rule of ["font-size: var(--small)", "font-weight: 600"]) {
-    assert.ok(message.includes(rule) && jump.includes(rule), `message and jump share ${rule}`);
-  }
-  assert.match(jump, /text-decoration:\s*underline/u);
-  assert.match(css.match(/\.progressJump\s*\{[^}]*\}/su)[0], /min-height:\s*44px/u);
-  // Nothing remaining hides the jump, as before.
-  assert.match(form, /\{nextProgressStep \? \(/u);
-});
-
 test("the consent block points at the notice's own retention line and names who to ask", () => {
-  const form = read(`${EVENT}/register/RegisterForm.tsx`);
+  const form = readRegisterSource();
   assert.doesNotMatch(form, /파기 기준은 행사 주최 측/u);
   assert.match(form, /consentText\.includes\("보유 기간"\) \? "보관 기간은 위 안내의 ‘보유 기간’에 적힌 대로입니다\." : "보관 기간은 주최 측이 정합니다\."/u);
   assert.doesNotMatch(form, /기간이 지나면 주최 측이 삭제를 처리/u);
-  assert.match(form, /삭제 요청·보관 기간 문의: <strong>\{recoveryContact \|\| "행사 주최 측"\}<\/strong>/u);
+  assert.match(form, /삭제 요청·보관 기간 문의: <strong><ContactText>\{contact \|\| "행사 주최 측"\}<\/ContactText><\/strong>/u);
   // No retention number is invented in the form; the default notice carries its own (server/consent-template.js).
   assert.doesNotMatch(form, /6개월|\d+일 (후|뒤)/u);
   const privacy = read("apps/web/app/privacy/page.tsx");

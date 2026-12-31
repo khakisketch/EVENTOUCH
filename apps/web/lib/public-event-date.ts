@@ -13,5 +13,7 @@ export function publicEventDate(value: string) {
     dateTime,
     label: `${year}년 ${month}월 ${day}일 (${weekday})`,
     shortLabel: `${monthText}.${dayText} (${weekday})`,
+    /** 참가자 홈의 행사 이름 아래: 「12월 28일 월요일」. */
+    dayLabel: `${month}월 ${day}일 ${weekday}요일`,
   };
 }

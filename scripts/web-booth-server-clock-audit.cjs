@@ -72,7 +72,7 @@ async function main() {
       let mask;
       if (scenario.role === 'staff') {
         await page.goto(`${f.baseUrl}/staff/events/${f.eventId}`);
-        await page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스 인증', exact: true }).click();
+        await page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스', exact: true }).click();
         const select = page.locator('#staff-booth'), option = select.locator('option[value="skew-booth"]');
         await option.waitFor({ state: 'attached' });
         await page.waitForFunction(({ expected }) => {
@@ -150,7 +150,7 @@ async function main() {
       return route.fulfill({ response });
     });
     await delayedPage.goto(`${f.baseUrl}/staff/events/${f.eventId}`);
-    await delayedPage.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스 인증', exact: true }).click();
+    await delayedPage.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스', exact: true }).click();
     const delayedOption = delayedPage.locator('#staff-booth option[value="skew-booth"]');
     await delayedOption.waitFor({ state: 'attached' });
     assert.match(await delayedOption.textContent(), /인증 시 시간 확인/, 'delayed response overlaps the start boundary');

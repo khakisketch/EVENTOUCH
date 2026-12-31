@@ -45,7 +45,8 @@ const modules = [
   { id: 'quizClosed', type: 'quiz', published: true, status: 'CLOSED', revealed: false },
   { id: 'quizRevealed', type: 'quiz', published: true, status: 'CLOSED', revealed: true },
   { id: 'qa1', type: 'qa', published: true, status: 'OPEN' },
-  { id: 'qa2', type: 'qa', published: true, status: 'OPEN' },
+  // Closed since 2026-12-25: an open Q&A may go up before its first approval (see the waiting-scene test below).
+  { id: 'qa2', type: 'qa', published: true, status: 'CLOSED' },
   { id: 'draw1', type: 'draw', published: true, status: 'OPEN', drawHistory: [{ id: 'h1', published: true }, { id: 'h2', published: false }] },
   { id: 'draw2', type: 'draw', published: true, status: 'OPEN', drawHistory: [] },
   { id: 'drawDraft', type: 'draw', published: true, status: 'DRAFT', drawHistory: [{ id: 'h3', published: true }] },
@@ -132,6 +133,12 @@ async function runAll(engagement) {
   return out;
 }
 
+// 2026-12-29: 행사 설정에서 기능 목록이 없어져 이 거절 문장만 바뀌었다. 상태·필드·코드·저장 모양은 고정 기록과 그대로 비교한다.
+const reworded = (entry, words) => (entry.error ? { ...entry, error: entry.error.map((value) => (typeof value === 'string' ? words(value) : value)) } : entry);
+const today = (value) => (value === '행사 설정에서 이 기능을 먼저 켜세요' ? '이 행사에서는 쓰지 않는 기능입니다' : value);
+// 고정 기록은 그 뒤 추첨을 럭키드로우로 부르게 된 문구까지 담고 있다. 예전 구현과 견줄 때만 그 말을 맞춘다.
+const recorded = (value) => value.replace(/추첨(?= (?:결과|프로그램))/u, '럭키드로우');
+
 test('HT21: display.set behaves exactly like before the screens refactor (results, errors, stored keys and key order)', async () => {
   const current = await runAll(require('../server/commands/engagement'));
   const old = loadOld();
@@ -145,11 +152,30 @@ test('HT21: display.set behaves exactly like before the screens refactor (result
   const successes = Object.values(frozen).filter((item) => item.ok).length;
   const failures = Object.values(frozen).filter((item) => item.error).length;
   assert.ok(successes > 100 && failures > 300, `the scenario matrix covers both outcomes (${successes} ok / ${failures} refused)`);
-  for (const key of Object.keys(frozen)) assert.deepEqual(current[key], frozen[key], key);
+  for (const key of Object.keys(frozen)) assert.deepEqual(current[key], reworded(frozen[key], today), key);
   if (old) {
     const before = await runAll(old);
-    for (const key of Object.keys(frozen)) assert.deepEqual(before[key], frozen[key], `old implementation: ${key}`);
+    for (const key of Object.keys(frozen)) assert.deepEqual(reworded(before[key], recorded), frozen[key], `old implementation: ${key}`);
   }
+});
+
+test('2026-12-25: an open Q&A and an entry draw go up while they wait; a stage draw, a draft and a closed Q&A without an answer do not', () => {
+  const { resolveDisplayTarget } = require('../server/commands/engagement');
+  const workspace = baseWorkspace(undefined);
+  workspace.modules.push(
+    { id: 'qaWait', type: 'qa', published: true, status: 'OPEN' },
+    { id: 'entryOpen', type: 'draw', published: true, status: 'OPEN', entryMode: 'ENTRY', drawHistory: [] },
+    { id: 'entryClosed', type: 'draw', published: true, status: 'CLOSED', entryMode: 'ENTRY', drawHistory: [] },
+    { id: 'plainOpen', type: 'draw', published: true, status: 'OPEN', drawHistory: [{ id: 'h9', published: false }] },
+    { id: 'plainClosed', type: 'draw', published: true, status: 'CLOSED', drawHistory: [] },
+  );
+  const ctx = { input: {}, event: { features: ALL }, workspace, now: NOW, clean, fail };
+  const target = (type, moduleId) => resolveDisplayTarget(ctx, { type, moduleId });
+  for (const [type, moduleId] of [['qa', 'qaWait'], ['draw', 'entryOpen'], ['draw', 'entryClosed'], ['draw', 'plainOpen']]) {
+    assert.deepEqual(target(type, moduleId), { type, moduleId, noticeId: null }, `${moduleId} waits on the screen, with no result attached`);
+  }
+  assert.throws(() => target('qa', 'qa2'), { status: 409, message: '공개 승인된 질문이 없습니다' });
+  for (const moduleId of ['draw2', 'plainClosed']) assert.throws(() => target('draw', moduleId), { status: 409, message: '럭키드로우 결과를 먼저 공개하세요' }, moduleId);
 });
 
 test('resolveDisplayTarget is exported and returns the same target keys, in the same order, that display.set stores', () => {

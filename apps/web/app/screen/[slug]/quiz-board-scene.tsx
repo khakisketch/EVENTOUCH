@@ -1,15 +1,20 @@
 import type React from "react";
 import stageStyles from "./board-stage.module.css";
 import type { QuizLiveView, QuizPhase } from "./quiz-board-keys";
+import { QuizOptionGrid } from "./board-engage";
 
 // Live quiz scenes for the venue board. Everything here reads the public
 // projection only: a question never carries its answer before REVEAL.
 
-type QuizModuleView = { id: string; type: string; title: string; answer: string; answers: string[]; revealed: boolean; responseCount: number };
+type QuizModuleView = {
+  id: string; type: string; title: string; answer: string; answers: string[]; revealed: boolean; responseCount: number;
+  /** 객관식이면 "choice": 보기는 options, 정답 공개 뒤에만 보기별 응답 수(counts). */
+  quizKind?: string; options?: string[]; counts?: number[];
+};
 type QuizSceneData = {
   modules: QuizModuleView[];
   logo: string;
-  quizConfig: { menuTitle: string; textColor: string; bgColor: string };
+  quizConfig: { menuTitle: string };
 };
 
 function record(value: unknown): Record<string, unknown> {
@@ -38,6 +43,7 @@ export function quizBoardFields(slug: string, eventId: unknown, workspace: { qui
           moduleId: typeof live.moduleId === "string" ? live.moduleId : null,
           revision: Number(live.revision),
           ...(str(live.setTitle) ? { setTitle: str(live.setTitle) } : {}),
+          ...(str(live.setId) ? { setId: str(live.setId) } : {}),
         }
       : null,
     quizConfig: {
@@ -61,20 +67,17 @@ export function quizLiveSelected(
   if (!["INTRO", "QUESTION", "CLOSED", "REVEAL"].includes(live.phase)) return null;
   const phase = view ? view.phase : live.phase;
   const index = view ? view.index : live.index;
-  const style = {
-    ...(data.quizConfig.textColor ? { "--quiz-text": data.quizConfig.textColor } : {}),
-    ...(data.quizConfig.bgColor ? { "--quiz-bg": data.quizConfig.bgColor } : {}),
-  } as React.CSSProperties;
   const note = hint ? <p className={stageStyles.quizSceneHint} role="status">{hint}</p> : null;
   if (phase === "INTRO") {
-    const title = data.quizConfig.menuTitle || "퀴즈";
+    // The quiz being run names itself, as on the phones (EngageClient); the menu name is for a quiz with no name of its own.
+    const title = live.setTitle || data.quizConfig.menuTitle || "퀴즈";
     return {
       key: "quiz-intro",
       title,
       join: true,
       lead: <span className="display-live">곧 시작합니다</span>,
       body: (
-        <div className={stageStyles.quizScene} style={style} data-quiz-scene="intro">
+        <div className={stageStyles.quizScene} data-quiz-scene="intro">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {data.logo ? <img className={stageStyles.quizSceneLogo} src={data.logo} alt="" decoding="async" /> : null}
           <p>휴대폰으로 참여할 준비를 해 주세요</p>
@@ -99,11 +102,15 @@ export function quizLiveSelected(
     quiz: { scale, state: revealed ? "revealed" : closed ? "closed" : "open" },
     lead: <span className="display-live">{`${live.setTitle ? `${live.setTitle} · ` : ""}${index + 1}/${live.total} · ${revealed ? "정답 공개" : closed ? "응답 마감" : "답변 받는 중"}`}</span>,
     body: (
-      <div className={`${stageStyles.quizSlot} ${stageStyles.quizScene}`} style={style} data-quiz-scene={revealed ? "reveal" : closed ? "closed" : "question"}>
+      <div className={`${stageStyles.quizSlot} ${stageStyles.quizScene}`} data-quiz-scene={revealed ? "reveal" : closed ? "closed" : "question"}>
         <p className={stageStyles.quizSlotLabel} data-quiz-slot="label">{revealed ? "정답" : `${module.responseCount}명 응답`}</p>
-        <p className={stageStyles.quizSlotValue} data-quiz-slot="value" data-answer={revealed && answers.join(" · ").length > 48 ? "l" : "s"}>
-          {revealed ? answers.join(" · ") : closed ? "정답 공개 전입니다" : "휴대폰으로 답변하세요"}
-        </p>
+        {module.quizKind === "choice" ? (
+          <QuizOptionGrid options={module.options ?? []} answers={revealed ? answers : null} counts={revealed ? module.counts : undefined} />
+        ) : (
+          <p className={stageStyles.quizSlotValue} data-quiz-slot="value" data-answer={revealed && answers.join(" · ").length > 48 ? "l" : "s"}>
+            {revealed ? answers.join(" · ") : closed ? "정답 공개 전입니다" : "휴대폰으로 답변하세요"}
+          </p>
+        )}
         {note}
       </div>
     ),

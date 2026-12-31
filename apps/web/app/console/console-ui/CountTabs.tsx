@@ -206,7 +206,7 @@ export default function CountTabs({
                 {dots?.[item.key] ? <i className={styles.dot} data-dot={dots[item.key]} aria-hidden="true" /> : null}
                 {item.label}
               </span>
-              {item.count !== undefined ? <em className={styles.badge} aria-hidden={hidden}>{item.count}</em> : null}
+              {item.count !== undefined ? <em className={styles.badge} aria-hidden={hidden}>{item.count.toLocaleString("ko-KR")}</em> : null}
             </button>
           );
         })}

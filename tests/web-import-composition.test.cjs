@@ -30,7 +30,7 @@ test('import is a drop area, then one review screen: no step line, no separate m
 test('the review answers with a number, a distribution bar, a sample and tinted problem cards', () => {
   assert.match(wizard, /등록할 수 있습니다/u);
   assert.match(wizard, /styles\.heroNumber/u);
-  assert.match(wizard, /role="img" aria-label=\{`바로 등록 \$\{cleanCount\}명, 등록 후 확인 \$\{checkCount\}명, 제외 \$\{preview\.errors\.length\}행`\}/u);
+  assert.match(wizard, /role="img" aria-label=\{`바로 등록 \$\{many\(cleanCount, "명"\)\}, 등록 후 확인 \$\{many\(checkCount, "명"\)\}, 제외 \$\{many\(preview\.errors\.length, "행"\)\}`\}/u);
   assert.match(wizard, /preview\.valid\.slice\(0, 3\)/u);
   assert.match(wizard, /aria-label="적용될 값 미리보기"/u);
   assert.match(wizard, /data-tone="check"/u);
@@ -40,32 +40,31 @@ test('the review answers with a number, a distribution bar, a sample and tinted 
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/u, 'import carries no literal colors');
 });
 
-test('error rows unfold in place and stay reachable by keyboard', () => {
-  assert.match(wizard, /aria-expanded=\{errorsOpen\}/u);
-  assert.match(wizard, /aria-controls="participant-import-errors"/u);
+test('the first five error rows are shown at once and one button shows the rest', () => {
+  assert.doesNotMatch(wizard, /<details|<summary/u, 'nothing in the import is folded away');
+  assert.match(wizard, /preview\.errors\.slice\(0, errorsOpen \? 50 : 5\)/u);
+  assert.match(wizard, /나머지 \{preview\.errors\.length - 5\}행 보기/u);
   assert.match(wizard, /aria-label="가져오기 오류 목록"/u);
   assert.match(wizard, /파일 \{item\.row\}행/u, 'each row names its file row so the original can be fixed');
-  assert.match(wizard, /preview\.errors\.slice\(0, 50\)/u);
 });
 
 test('the contact check, consent facts and commit gate keep their rules', () => {
   // 2026-11-19: a spreadsheet-dropped leading 0 is restored and listed (not a gate);
   // a malformed email registers the person and is flagged in the roster.
   assert.match(wizard, /앞자리 0을 붙여 등록합니다/u);
-  assert.match(wizard, /\{item\.raw\} → \{formatPhone\(item\.phone\)\}/u, 'the restored number shows before and after');
+  assert.match(wizard, /\{item\.raw\} → \{phoneWords\(item\.phone\)\}/u, 'the restored number shows before and after');
   assert.match(wizard, /이메일 \{preview\.emailReview\.length\}건은 형식이 맞지 않습니다/u);
   assert.doesNotMatch(wizard, /errors\.push\(\{ row: line, reason: "이메일 형식을 확인하세요" \}\)/u, 'a malformed email no longer drops the row');
   assert.match(wizard, /비슷한 소속 \{companySuggestions\.length\}건이 있습니다/u);
   assert.match(wizard, /companyFixes\[row\.company\]/u, 'similar 소속 is only unified when the operator ticks it');
-  assert.match(wizard, /가져온 유효 행은 승인 검토 없이 참가 확정으로 등록됩니다\. 동의 기록은 가져오기만으로 생성하지 않습니다\. 열 제목이 행사의 신청 항목 이름과 같으면 그 응답도 함께 가져옵니다\./u);
+  assert.match(wizard, /등록하면 바로 「참가 확정」이 됩니다\. 개인정보 동의 기록은 생기지 않습니다\. 열 제목이 신청 질문과 같으면 그 답도 가져옵니다\./u);
   assert.doesNotMatch(wizard, /preview\.phoneReview\.length > 0 && !phoneReviewed/u, 'restored phones do not block the commit');
   assert.match(wizard, /같은 요청 다시 시도/u);
   assert.match(wizard, /서버 처리 확인/u);
 });
 
 test('TXT guidance names the empty-email-column form', () => {
-  assert.match(wizard, /이메일이 없으면 쉼표·탭으로 구분하고 이메일 칸을 비우세요/u);
-  assert.match(wizard, /띄어쓰기만으로는 소속을 구분할 수 없습니다/u);
+  assert.match(wizard, /쉼표나 탭으로 나눠 적습니다\. 없는 칸은 비워 둡니다\(예: 홍길동,01012345678,,회사명\)/u);
 });
 
 test('the column match is chips that change in place; a missing required column is asked first', () => {
@@ -79,7 +78,7 @@ test('the column match is chips that change in place; a missing required column 
 
 test('exactly one orange action per screen', () => {
   const primaries = wizard.match(/variant="primary"/g) || [];
-  assert.equal(primaries.length, 3, 'register, and the two close/return choices of the done state');
+  assert.equal(primaries.length, 4, 'register, add the new questions and go on, and the two close/return choices of the done state');
   assert.doesNotMatch(wizard, /button-primary"[^>]*>[^<]*(등록|반영)/u);
 });
 
@@ -155,13 +154,15 @@ function loadExtras() {
   })(tree);
   for (const name of [...constants, ...names]) assert.ok(found.has(name), `declaration ${name}`);
   const code = ts.transpileModule([...constants, ...names].map((n) => found.get(n)).join('\n'), { compilerOptions: { target: 'ES2020' } }).outputText;
-  const sandbox = {};
+  const { eulParticle, eunParticle, iGaParticle } = require('../apps/web/lib/korean-particle.cjs');
+  const sandbox = { eulParticle, eunParticle, iGaParticle };
   vm.runInNewContext(`${code}\nglobalThis.api = { parseExtraFields, parseChecked, readAnswer, validateRows, detectGroupColumn };`, sandbox);
   // detectExtraColumns moved to apps/web/lib/import-columns.ts so the export round trip is testable on its own.
   const columns = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../apps/web/lib/import-columns.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: 'ES2020' } }).outputText;
   const columnsModule = { exports: {} };
   vm.runInThisContext(`(function(exports, module) { ${columns} })`)(columnsModule.exports, columnsModule);
   sandbox.api.detectExtraColumns = columnsModule.exports.detectExtraColumns;
+  sandbox.api.newQuestionColumns = columnsModule.exports.newQuestionColumns;
   return sandbox.api;
 }
 const extras = loadExtras();
@@ -210,7 +211,7 @@ test('each answer is held to the server rules for its field type', () => {
   const ok = (field, raw) => plain(extras.readAnswer(field, raw));
   assert.deepEqual(ok(MEAL, '채식'), { value: '채식' });
   assert.match(ok(MEAL, '육식').error, /식사 선택의 선택지에 없는 값입니다\(육식\)/);
-  assert.match(ok(MEAL, '').error, /식사 선택을\(를\) 입력하세요/, 'a required column cannot be blank');
+  assert.match(ok(MEAL, '').error, /식사 선택을 입력하세요/, 'a required column cannot be blank');
   assert.deepEqual(ok(MEMO, ''), { value: '' }, 'an optional blank is fine');
   assert.match(ok(MEMO, 'x'.repeat(4001)).error, /4,000자/);
   assert.deepEqual(ok(MAIL, 'owner@example.test'), { value: 'owner@example.test' });
@@ -245,7 +246,7 @@ test('a bad answer is a row error with its file row, and does not poison the dup
   ], [MEAL], { meal: '2' });
   assert.deepEqual(out.errors, [
     { row: 2, reason: '식사 선택의 선택지에 없는 값입니다(육식)' },
-    { row: 4, reason: '식사 선택을(를) 입력하세요' },
+    { row: 4, reason: '식사 선택을 입력하세요' },
   ]);
   assert.deepEqual(out.valid.map((row) => row.line), [3], 'the first row failed on its answer, so the same phone on row 3 is not a duplicate');
 });
@@ -300,9 +301,27 @@ test('the 그룹 column is found by header, carried on the row, and capped at th
 // C-07 (2026-12-08): the review never reads the roster and never drops or reshapes the batch; it only tells the operator
 // that the server's final check can refuse the whole batch when a number is already registered.
 test('the review warns that an already-registered number makes the server refuse the whole batch', () => {
-  assert.match(wizard, /기존 명단과 연락처가 겹치면 등록할 때 서버의 최종 검사에서 전체 등록이 거절될 수 있습니다\./u);
+  assert.match(wizard, /이미 명단에 있는 연락처가 섞여 있으면 한 명도 등록되지 않습니다\./u);
   assert.doesNotMatch(wizard, /existingPhone|onRoster/u, 'no roster-based exclusion in the preview');
   const dup = plain(extras.validateRows(rows(['김하늘', '01012345678'], ['이서준', '01099998888']), BASE));
   assert.equal(dup.valid.length, 2, 'rows are validated from the file alone');
   assert.match(wizard, /행 번호는 파일의 줄 번호입니다\{fileKind === "txt" \? "\." : "\(제목 줄 포함\)\."\}/u, 'the error note says the row number is the file line, title line included');
+});
+
+// 2026-12-29 (owner): a roster can carry columns the sign-up form does not have. They are offered as questions first.
+test('columns the form does not have are offered as questions before anyone is registered', () => {
+  const ask = (headers, lines, used) => plain(extras.newQuestionColumns(headers, rows(...lines), new Set(used)));
+  assert.deepEqual(ask(['이름', '연락처', '직급', '번호', '비고', '현장 상태', '', '차량  번호'], [['김하늘', '01012345678', '과장', '1', '늦음', '입장', 'x', ''], ['이서준', '01012345679', '대리', '2', '', '미입장', '', '']], ['0', '1']), [
+    { index: 2, label: '직급', sample: '과장, 대리', picked: true },
+    { index: 3, label: '번호', sample: '1, 2', picked: false },
+    { index: 4, label: '비고', sample: '늦음', picked: false },
+    { index: 7, label: '차량 번호', sample: '', picked: false },
+  ], 'row numbers, staff notes and empty columns are shown but not chosen; our own state columns and untitled columns are not questions');
+  assert.deepEqual(ask(['이름', '직급', '직 급'], [['김하늘', '과장', '부장']], ['0']).map((item) => item.index), [1], 'a repeated title is asked once');
+  assert.equal(ask(['가'.repeat(80)], [['x']], [])[0].label.length, 60, 'the server takes 60 letters');
+  assert.match(wizard, /신청 양식에 없는 항목입니다\. 질문으로 추가할까요\?/u);
+  assert.match(wizard, /ask === "auto" \? newColumns\.some\(\(column\) => column\.picked\)/u, 'a file with only row numbers and notes goes straight to the review');
+  assert.match(wizard, /const reviewing = Boolean\(headers && preview && !missingField && !askingQuestions\)/u, 'nobody is registered before the question is answered');
+  assert.match(wizard, /questionIds\.current\[column\.index\] \?\?=/u, 'a repeated press after a lost answer never makes the question twice');
+  assert.match(wizard, /formVersion: latest\.formVersion \+ step/u, 'each question is saved against the form it was read from');
 });

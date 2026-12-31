@@ -26,6 +26,16 @@ function presentDrawCandidates(workspace) {
   return list(workspace && workspace.participants).filter((person) => isPresentDrawCandidate(person, latest));
 }
 
+// 응모한 사람: 이 추첨에서 「응모」를 누른, 지금도 유효한(확정·취소 아님) 참가자. 입장 여부는 보지 않는다.
+// 응모를 받는 간단 추첨(draw.run)과 응모로 뽑는 추첨 프로그램(requireEntry)이 같은 규칙을 쓴다.
+function entryDrawCandidates(workspace, moduleId) {
+  const ids = new Set(list(workspace && workspace.drawEntries)
+    .filter((entry) => entry && entry.moduleId === moduleId).map((entry) => entry.participantId));
+  return list(workspace && workspace.participants).filter((person) => person && ids.has(person.id) &&
+    String(person.status || '').toUpperCase() === 'APPROVED' && person.erased !== true &&
+    !(person.revoked != null && person.revoked !== false) && !(person.cancelled != null && person.cancelled !== false));
+}
+
 // Legacy draw.run keeps its own result list; a winner there is excluded for
 // good (the legacy flow has no cancel).
 function legacyWinnerIds(module) {
@@ -55,6 +65,14 @@ function drawPool(workspace, program, programs, { forCompanyDraw = false, requir
     }
   }
   if (scope === 'EVENT') {
+    // A deleted draw takes its winner list along, but the prize it gave stays (deleteDrawProgram): whoever still has
+    // that prize has won in this event.
+    const known = new Set(list(programs).map((other) => other && other.id));
+    for (const reward of list(workspace.rewards)) {
+      if (!reward || reward.source?.kind !== 'draw' || reward.status === 'CANCELLED' || known.has(reward.source.programId)) continue;
+      if (reward.company) excludedCompanies.add(String(reward.company));
+      else if (reward.participantId) excludedIds.add(String(reward.participantId));
+    }
     for (const module of list(workspace.modules)) {
       if (!module || module.type !== 'draw') continue;
       for (const entry of list(module.drawHistory)) {
@@ -68,7 +86,9 @@ function drawPool(workspace, program, programs, { forCompanyDraw = false, requir
   const numbered = requireLuckyNumber
     ? new Set(list(workspace.luckyNumbers).filter((item) => item && Number.isInteger(item.number)).map((item) => String(item.participantId)))
     : null;
-  return (candidates || presentDrawCandidates(workspace)).filter((person) => {
+  const base = program.requireEntry === true
+    ? entryDrawCandidates(workspace, program.moduleId) : candidates || presentDrawCandidates(workspace);
+  return base.filter((person) => {
     if (excludedIds.has(String(person.id))) return false;
     if (numbered && !numbered.has(String(person.id))) return false;
     if (forCompanyDraw && person.company && excludedCompanies.has(String(person.company))) return false;
@@ -90,4 +110,4 @@ function drawEligibleCount(workspace, program, programs, candidates = null) {
   return new Set(pool.filter((person) => String(person.company || '')).map((person) => String(person.company))).size;
 }
 
-module.exports = { isPresentDrawCandidate, presentDrawCandidates, legacyWinnerIds, drawPool, drawEligibleCount };
+module.exports = { isPresentDrawCandidate, presentDrawCandidates, entryDrawCandidates, legacyWinnerIds, drawPool, drawEligibleCount };

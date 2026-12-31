@@ -1,0 +1,358 @@
+/* 참가 신청: 한 화면에 질문 하나(owner 2026-12-28 "토스나 본인인증할 때처럼 넘어가는"). 위에 뒤로 가기와 진행 줄, 가운데 질문과 답 칸,
+   아래 버튼 하나. 색은 행사 강조색 버튼 하나뿐이고 고른 답은 잉크 테두리로 보인다. 콘솔 「양식 설정」 미리보기도 이 모양을 쓴다. */
+.apply {
+  display: flex;
+  flex-direction: column;
+  padding-inline: var(--s2);
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.top {
+  display: grid;
+  gap: var(--s2);
+}
+
+.topRow {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin-inline-start: calc(var(--s3) * -1);
+}
+
+.back {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.back:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.back:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.topRow > .title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+}
+
+.topRow > .title:first-child {
+  margin-inline-start: var(--s3);
+}
+
+.progress {
+  block-size: 4px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ink) 10%, var(--paper));
+  overflow: hidden;
+}
+
+.progress span {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  transition: inline-size var(--enter) var(--ease-out);
+}
+
+.body {
+  display: grid;
+  gap: var(--s5);
+  padding-block: var(--s5) var(--s4);
+  min-inline-size: 0;
+}
+
+.body > * {
+  min-inline-size: 0;
+}
+
+.body[data-moved] {
+  animation: ask-in var(--enter) var(--ease-out);
+}
+
+@keyframes ask-in {
+  from { opacity: 0; transform: translateX(var(--s4)); }
+}
+
+/* 첫 화면에만: 어느 행사인지, 언제 어디서 하는지. */
+.event {
+  display: grid;
+  gap: var(--s1);
+  overflow-wrap: anywhere;
+}
+
+.event > strong {
+  font-size: var(--text-md);
+  font-weight: var(--fw-heavy);
+}
+
+.head {
+  display: grid;
+  gap: var(--s2);
+}
+
+.head > .question {
+  margin: 0;
+  font-size: var(--text-ask);
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.02em;
+  line-height: 1.36;
+  outline: 0;
+  overflow-wrap: anywhere;
+}
+
+.question label {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.sub {
+  display: grid;
+  gap: var(--s1);
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.sub p {
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.answer {
+  display: grid;
+  gap: var(--s3);
+}
+
+.answer > * {
+  min-inline-size: 0;
+}
+
+.answer .input {
+  inline-size: 100%;
+  min-block-size: 60px;
+  margin: 0;
+  padding: 0 var(--s4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-large);
+  background: color-mix(in srgb, var(--ink) 4%, var(--paper));
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-lg);
+  scroll-margin-block-end: 160px;
+}
+
+.answer .input:focus-visible {
+  border-color: var(--ink);
+  outline: 1px solid var(--ink);
+  outline-offset: 0;
+}
+
+.answer .input[aria-invalid="true"] {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}
+
+.answer .input[data-look="code"] {
+  font-size: var(--text-xl);
+  font-weight: var(--fw-heavy);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3em;
+}
+
+.answer .error,
+.answer .note {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.answer .error {
+  color: var(--danger);
+  font-weight: var(--fw-strong);
+}
+
+.answer .note {
+  color: var(--muted);
+}
+
+/* 고르면 바로 다음으로 가는 답. 아주 긴 보기도 줄을 바꿔 다 보인다. */
+.choices {
+  display: grid;
+  gap: var(--s2);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  inline-size: 100%;
+  min-block-size: 60px;
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-large);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--fw-strong);
+  text-align: start;
+  cursor: pointer;
+}
+
+.choice > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.choice > svg {
+  flex: none;
+}
+
+.choice[aria-pressed="true"] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.choice:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 4%, var(--paper));
+}
+
+.choice:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 답 칸 아래 조용한 버튼: 번호 다시 받기, 이미 받은 번호 적기. */
+.quiet {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.quiet:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.quiet:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 동의: 안내 전문은 잘라 내지 않고 칸 안에서 넘겨 본다. */
+.notice {
+  max-block-size: min(16rem, 34svh);
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: var(--surface-muted);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.notice:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.notice p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.meta {
+  display: grid;
+  gap: var(--s1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.meta p {
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.meta .quiet {
+  font-size: inherit;
+}
+
+.agree {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-block-size: 60px;
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-large);
+  background: var(--paper);
+  font-size: var(--body);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.agree:has(input:checked) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.agree input {
+  flex: none;
+  inline-size: 24px;
+  block-size: 24px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body[data-moved] { animation: none; }
+  .progress span { transition: none; }
+}

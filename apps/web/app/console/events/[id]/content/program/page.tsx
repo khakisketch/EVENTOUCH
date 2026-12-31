@@ -1,18 +1,7 @@
-import { AttendeeScreenProvider } from "../../AttendeeScreenHub";
-import ContentWorkspace from "../ContentWorkspace";
+import { redirect } from "next/navigation";
 
-// 타임테이블 (v1.2): the 일정 tab of the content screen, opened at its own address (the old `/content#content-program`).
-export default async function ConsoleContentProgramPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+// 예전 주소. 일정은 행사 설정의 팝업에서 고친다(owner 2026-12-28).
+export default async function OldContentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return (
-    <section className="console-page content-page">
-      <AttendeeScreenProvider eventId={id} active="content">
-        <ContentWorkspace eventId={id} initialTab="program" />
-      </AttendeeScreenProvider>
-    </section>
-  );
+  redirect(`/console/events/${encodeURIComponent(id)}/settings?open=schedule`);
 }

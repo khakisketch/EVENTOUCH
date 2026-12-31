@@ -22,7 +22,7 @@ async function image(ctx,fileId) {
   return file;
 }
 async function apply(ctx) {
-  if (!ctx.event.features.includes('stamp')) throw ctx.fail(409,'스탬프 기능을 먼저 켜세요');
+  if (!ctx.event.features.includes('stamp')) throw ctx.fail(409,'부스를 쓰지 않는 행사입니다. 부스 설정에서 「부스 사용」을 켜세요');
   const map = ctx.workspace.boothMap;
   const input = ctx.input;
   if (ctx.command === 'booth.map.save') {

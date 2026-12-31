@@ -1,0 +1,275 @@
+/* 행사 사진(소유자 시안 1, 2026-12-29): 한 화면에 사진 한 장, 아래 가운데에 올린 사람과 설명, 그 아래 점. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--small);
+  text-align: center;
+}
+
+/* --around는 사진 말고 세로로 드는 자리(제목 줄, 이름, 설명 두 줄, 점, 아래 메뉴)다. 점까지 한 화면에 들어와 위아래로 움직이지 않고 본다. */
+.gallery {
+  --around: calc(268px + env(safe-area-inset-bottom, 0px));
+  --photo: clamp(240px, calc(100svh - var(--around)), 500px);
+  position: relative;
+  margin-inline: calc(var(--attendee-pad, 0px) * -1);
+}
+.note ~ .gallery { --around: calc(300px + env(safe-area-inset-bottom, 0px)); }
+:global(body:has([data-attendee-spotlight])) .gallery { --around: calc(336px + env(safe-area-inset-bottom, 0px)); }
+
+.feed {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  list-style: none;
+}
+
+.feed::-webkit-scrollbar { display: none; }
+
+.feed li {
+  box-sizing: border-box;
+  flex: 0 0 100%;
+  min-width: 0;
+  padding-inline: var(--attendee-pad, 0px);
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  text-align: center;
+}
+
+.frame {
+  display: block;
+  width: 100%;
+  height: var(--photo);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: calc(var(--r-card) + var(--s2));
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: var(--small);
+  cursor: pointer;
+}
+
+.frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.frame:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+/* 이름 양옆의 짧은 줄. */
+.who {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  margin: var(--s4) 0 0;
+  color: var(--ev-accent-ink, var(--brand-text));
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+  line-height: 1.35;
+}
+
+.who span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.who::before,
+.who::after {
+  content: "";
+  flex: none;
+  width: var(--s3);
+  height: 1px;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+/* 설명은 두 줄까지. 짧거나 없어도 두 줄 자리를 지켜 점이 늘 같은 자리에 있다. 나머지는 사진을 누르면 모두 보인다. */
+.words {
+  display: -webkit-box;
+  min-height: 2.7em;
+  margin: var(--s1) 0 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-xl);
+  font-weight: var(--fw-heavy);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.dots {
+  position: relative;
+  width: calc(var(--dots) * var(--s4));
+  height: var(--s2);
+  margin: var(--s4) auto 0;
+}
+
+.dots i {
+  position: absolute;
+  top: 0;
+  left: var(--s1);
+  width: var(--s2);
+  height: var(--s2);
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.3;
+  transform: translateX(calc(var(--at) * var(--s4))) scale(var(--size, 1));
+}
+
+.dots i[data-on] { opacity: 1; }
+.dots i[data-size="small"] { --size: 0.6; }
+.dots i[data-size="out"] { --size: 0; opacity: 0; }
+
+/* 손가락이 없는 컴퓨터에서만 보인다. */
+.turn {
+  position: absolute;
+  top: calc(var(--photo) / 2 - var(--s5));
+  display: grid;
+  place-items: center;
+  width: var(--s7);
+  height: var(--s7);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.turn[data-side="prev"] { left: calc(var(--attendee-pad, 0px) + var(--s2)); }
+.turn[data-side="next"] { right: calc(var(--attendee-pad, 0px) + var(--s2)); }
+.turn[data-side="prev"] svg { transform: scaleX(-1); }
+.turn[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+.turn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+@media (hover: none), (pointer: coarse) {
+  .turn { display: none; }
+}
+
+/* 넓은 화면에서는 휴대폰만 한 사진을 가운데에 두고, 화살표는 사진을 가리지 않게 그 옆에 둔다. */
+@media (min-width: 640px) {
+  .gallery { width: min(100%, 560px); margin-inline: auto; }
+  .feed li { padding-inline: calc(var(--s8) + var(--s2)); }
+  .turn[data-side="prev"] { left: 0; }
+  .turn[data-side="next"] { right: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dots i { transition: transform var(--enter), opacity var(--enter); }
+}
+
+/* 올리기 전에 보여 주는 사진: 휴대폰 글자판이 올라와도 설명 칸과 함께 보이게 낮게 둔다. */
+.preview {
+  display: block;
+  max-width: 100%;
+  max-height: min(300px, 34svh);
+  margin-inline: auto;
+  border-radius: var(--radius-medium);
+}
+
+.viewer {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--stage);
+  color: var(--paper);
+}
+
+.viewer[open] {
+  display: grid;
+}
+
+.viewer::backdrop {
+  background: var(--stage);
+}
+
+html:has(.viewer[open]) {
+  overflow: hidden;
+}
+
+.viewer figure {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  height: 100dvh;
+  margin: 0;
+}
+
+.viewer img {
+  align-self: center;
+  justify-self: center;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.viewer figcaption {
+  display: grid;
+  gap: var(--s1);
+  max-height: 34dvh;
+  padding: var(--s4) var(--s5) max(var(--s5), env(safe-area-inset-bottom));
+  overflow: auto;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.viewer figcaption small {
+  color: inherit;
+  font-size: var(--small);
+  opacity: 0.8;
+}
+
+.viewer figcaption b {
+  font-size: var(--h3);
+  font-weight: var(--fw-strong);
+  line-height: 1.45;
+}
+
+.close {
+  position: absolute;
+  z-index: 1;
+  top: max(var(--s2), env(safe-area-inset-top));
+  right: var(--s2);
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--stage) 60%, transparent);
+  color: var(--paper);
+  cursor: pointer;
+}
+
+.close svg {
+  width: 24px;
+  height: 24px;
+}
+
+.close:focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: -3px;
+}

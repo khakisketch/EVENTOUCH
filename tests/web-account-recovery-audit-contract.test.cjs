@@ -68,7 +68,7 @@ test('account-recovery audit covers the honest and guarded rendered states', () 
     '앞선 복구 메일 요청 결과는 확인되지 않았습니다',
     '인증 상태를 확인하지 못했습니다',
     '내 계정 페이지로 이동하면',
-    '연결하지 못했습니다. 같은 업무·티켓으로 다시 시도하세요.',
+    '연결되면 저절로 이어집니다.',
   ]) {
     assert.ok(source.includes(needle), `audit asserts rendered copy: ${needle}`);
   }
